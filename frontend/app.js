@@ -868,6 +868,28 @@
     });
   });
 
+  // In Desktop WebView2 mode, save .ZIP / .XPI directly to the download folder to avoid WebView2 download manager network glitches
+  document.querySelectorAll('a[href="/api/ext/download-zip"], a[href="/api/ext/download-xpi"]').forEach((link) => {
+    link.addEventListener("click", async (e) => {
+      if (!isDesktopWindow) return;
+      e.preventDefault();
+      const fmt = link.getAttribute("href").includes("xpi") ? "xpi" : "zip";
+      const origText = link.textContent;
+      link.textContent = "⏳ กำลังบันทึกไฟล์...";
+      try {
+        const res = await fetch(`/api/ext/save-package?fmt=${fmt}`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.detail || "บันทึกไฟล์ไม่สำเร็จ");
+        link.textContent = `✅ บันทึก ${data.filename} แล้ว!`;
+      } catch (err) {
+        link.textContent = "❌ บันทึกไม่สำเร็จ";
+      }
+      setTimeout(() => {
+        link.textContent = origText;
+      }, 2400);
+    });
+  });
+
   // Auto-check extension installation on page load & when user switches back to tab
   checkExtensionInstalled(false);
   window.addEventListener("focus", () => checkExtensionInstalled(false));

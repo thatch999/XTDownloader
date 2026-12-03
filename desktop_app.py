@@ -334,7 +334,19 @@ def main() -> None:
     )
     server = uvicorn.Server(config)
 
-    srv_thread = threading.Thread(target=server.run, daemon=True)
+    def run_server_with_retry() -> None:
+        for attempt in range(5):
+            if quitting.is_set():
+                return
+            try:
+                server.run()
+                return
+            except OSError:
+                time.sleep(0.5)
+            except Exception:
+                return
+
+    srv_thread = threading.Thread(target=run_server_with_retry, daemon=True)
     srv_thread.start()
 
     for _ in range(50):

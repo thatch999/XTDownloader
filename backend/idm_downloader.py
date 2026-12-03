@@ -1002,6 +1002,13 @@ class IdmDownloadManager:
                     message="กำลังรวมภาพและเสียงด้วย FFmpeg...",
                 )
 
+        parsed_host = (urlparse(url).hostname or "").lower()
+        is_youtube = any(
+            parsed_host == d or parsed_host.endswith("." + d)
+            for d in ("youtube.com", "youtu.be", "youtube-nocookie.com")
+        )
+        is_page = guess_kind(url) == "page"
+
         ydl_opts: Dict[str, Any] = {
             "outtmpl": str(work_dir / "%(id)s.%(ext)s"),
             "noplaylist": True,
@@ -1013,12 +1020,22 @@ class IdmDownloadManager:
             "hls_prefer_native": True,
             "nocheckcertificate": True,
             "progress_hooks": [progress_hook],
-            "http_headers": headers,
             "socket_timeout": 15,
         }
+        # Only pass raw browser Referer/Origin/Cookie headers for HLS/direct movie streams.
+        # Injecting raw browser Cookie/Origin into YouTube breaks yt-dlp's Innertube extractor (KeyError: INNERTUBE_CONTEXT).
+        if not is_youtube and not is_page:
+            ydl_opts["http_headers"] = headers
+        elif not is_youtube:
+            # Other social sites (FB/IG/X/TikTok): pass User-Agent + Netscape cookiefile cleanly
+            clean_hdr = {"User-Agent": headers.get("User-Agent") or DEFAULT_UA}
+            ydl_opts["http_headers"] = clean_hdr
+            if cookie_file and cookie_file.exists():
+                ydl_opts["cookiefile"] = str(cookie_file)
+
         if ffmpeg_dir:
             ydl_opts["ffmpeg_location"] = ffmpeg_dir
-        if cookie_file and cookie_file.exists():
+        if not is_youtube and not is_page and cookie_file and cookie_file.exists():
             ydl_opts["cookiefile"] = str(cookie_file)
 
         if mode == "mp3":
@@ -1041,8 +1058,17 @@ class IdmDownloadManager:
             ydl_opts["merge_output_format"] = "mp4"
             target_ext = "mp4"
 
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=True)
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+        except Exception:
+            # If YouTube requires login/age verification, retry once with Netscape cookiefile
+            if is_youtube and cookie_file and cookie_file.exists() and "cookiefile" not in ydl_opts:
+                ydl_opts["cookiefile"] = str(cookie_file)
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    info = ydl.extract_info(url, download=True)
+            else:
+                raise
 
         if cancel_ev.is_set():
             raise RuntimeError("Cancelled")

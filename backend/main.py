@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import stat
+import subprocess
 import time
 import zipfile
 from pathlib import Path
@@ -334,43 +335,67 @@ def api_ext_open_ext_dir():
         raise HTTPException(status_code=500, detail=f"ไม่สามารถเปิดโฟลเดอร์ส่วนขยายได้: {exc}")
 
 
-@app.get("/api/ext/download-zip")
-def api_ext_download_zip():
+def _build_ext_package_bytes(fmt: str = "zip") -> tuple[bytes, str]:
     if not EXTENSION_DIR.exists():
-        raise HTTPException(status_code=404, detail="ไม่พบโฟลเดอร์ extension สำหรับสร้างไฟล์ ZIP")
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for f in sorted(EXTENSION_DIR.rglob("*")):
-            if f.is_file() and not f.name.startswith("."):
-                arcname = Path("XT_Downloader_Extension") / f.relative_to(EXTENSION_DIR)
-                zf.write(f, arcname=arcname.as_posix())
-    data = buf.getvalue()
-    emit_log("XT-EXT", f"สร้างและส่งไฟล์ XT_Downloader_Extension.zip ({len(data) / 1024:.1f} KB)", level="ok")
-    return Response(
-        content=data,
-        media_type="application/zip",
-        headers=build_download_headers("XT_Downloader_Extension.zip"),
-    )
-
-
-@app.get("/api/ext/download-xpi")
-def api_ext_download_xpi():
-    if not EXTENSION_DIR.exists():
-        raise HTTPException(status_code=404, detail="ไม่พบโฟลเดอร์ extension สำหรับสร้างไฟล์ XPI")
+        raise HTTPException(status_code=404, detail="ไม่พบโฟลเดอร์ extension สำหรับสร้างแพ็กเกจ")
+    is_xpi = fmt.lower() == "xpi"
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for f in sorted(EXTENSION_DIR.rglob("*")):
             if f.is_file() and not f.name.startswith("."):
                 # Firefox .xpi requires manifest.json at archive root
-                arcname = f.relative_to(EXTENSION_DIR)
+                arcname = f.relative_to(EXTENSION_DIR) if is_xpi else (Path("XT_Downloader_Extension") / f.relative_to(EXTENSION_DIR))
                 zf.write(f, arcname=arcname.as_posix())
-    data = buf.getvalue()
-    emit_log("XT-EXT", f"สร้างและส่งไฟล์ XT_Downloader_Extension.xpi สำหรับ Firefox ({len(data) / 1024:.1f} KB)", level="ok")
+    filename = "XT_Downloader_Extension.xpi" if is_xpi else "XT_Downloader_Extension.zip"
+    return buf.getvalue(), filename
+
+
+@app.get("/api/ext/download-zip")
+def api_ext_download_zip():
+    data, filename = _build_ext_package_bytes("zip")
+    emit_log("XT-EXT", f"สร้างและส่งไฟล์ {filename} ({len(data) / 1024:.1f} KB)", level="ok")
+    hdrs = build_download_headers(filename)
+    hdrs["Content-Length"] = str(len(data))
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers=hdrs,
+    )
+
+
+@app.get("/api/ext/download-xpi")
+def api_ext_download_xpi():
+    data, filename = _build_ext_package_bytes("xpi")
+    emit_log("XT-EXT", f"สร้างและส่งไฟล์ {filename} สำหรับ Firefox ({len(data) / 1024:.1f} KB)", level="ok")
+    hdrs = build_download_headers(filename)
+    hdrs["Content-Length"] = str(len(data))
     return Response(
         content=data,
         media_type="application/x-xpinstall",
-        headers=build_download_headers("XT_Downloader_Extension.xpi"),
+        headers=hdrs,
     )
+
+
+@app.post("/api/ext/save-package")
+def api_ext_save_package(fmt: str = Query("zip"), open_folder: int = Query(1)):
+    """Save Extension .zip or .xpi directly into the download folder (reliable in Desktop WebView2)."""
+    data, filename = _build_ext_package_bytes(fmt)
+    dest_dir = get_download_dir()
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    out_path = dest_dir / filename
+    out_path.write_bytes(data)
+    emit_log("XT-EXT", f"บันทึกไฟล์ {filename} ({len(data) / 1024:.1f} KB) ลงที่ {out_path}", level="ok")
+    if open_folder:
+        try:
+            subprocess.Popen(["explorer", "/select,", str(out_path)])
+        except Exception:
+            pass
+    return {
+        "ok": True,
+        "filename": filename,
+        "path": str(out_path),
+        "size_kb": round(len(data) / 1024, 1),
+    }
 
 
 @app.post("/api/ext/probe-hls")
