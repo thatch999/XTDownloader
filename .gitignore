@@ -13,3 +13,5 @@ release_output/
 build/_pyinstaller_work/
 build/*.spec
 extension/*.xpi
+*.lnk
+webview_profile/

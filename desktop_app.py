@@ -1,5 +1,6 @@
 import ctypes
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -22,8 +23,14 @@ HOST = "127.0.0.1"
 PORT = 8000
 APP_URL = f"http://localhost:{PORT}"
 DESKTOP_URL = f"http://{HOST}:{PORT}/?desktop=1"
+SPLASH_URL = f"http://{HOST}:{PORT}/splash"
 REG_RUN_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 REG_VALUE_NAME = "XTDownloader"
+
+MAIN_WIDTH = 1240
+MAIN_HEIGHT = 820
+SPLASH_WIDTH = 400
+SPLASH_HEIGHT = 250
 
 
 def is_server_running() -> bool:
@@ -41,6 +48,16 @@ def request_existing_window_show() -> bool:
             return r.status == 200
     except Exception:
         return False
+
+
+def get_screen_center(width: int, height: int) -> tuple[int, int]:
+    try:
+        user32 = ctypes.windll.user32
+        sw = int(user32.GetSystemMetrics(0))
+        sh = int(user32.GetSystemMetrics(1))
+        return max(0, (sw - width) // 2), max(0, (sh - height) // 2)
+    except Exception:
+        return 120, 80
 
 
 def get_autostart_enabled() -> bool:
@@ -104,7 +121,7 @@ def apply_windows_chrome_and_icon(window_title: str) -> None:
         dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark), ctypes.sizeof(dark))
         dwmapi.DwmSetWindowAttribute(hwnd, 19, ctypes.byref(dark), ctypes.sizeof(dark))
 
-        # 2. Windows 11 Native Rounded Corners on Frameless Window (DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2)
+        # 2. Windows 11 Native Rounded Corners on Frameless Window
         round_pref = ctypes.c_int(2)
         dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(round_pref), ctypes.sizeof(round_pref))
 
@@ -129,8 +146,9 @@ def apply_windows_chrome_and_icon(window_title: str) -> None:
 class DesktopBridgeApi:
     """JS-to-Windows native window controls exposed via window.pywebview.api."""
 
-    def __init__(self, win_ref: dict, quit_fn) -> None:
+    def __init__(self, win_ref: dict, tray_ref: dict, quit_fn) -> None:
         self._win_ref = win_ref
+        self._tray_ref = tray_ref
         self._quit_fn = quit_fn
         self._maximized = False
 
@@ -159,11 +177,49 @@ class DesktopBridgeApi:
                 pass
         return False
 
+    def _notify_tray_minimized(self) -> None:
+        tr = self._tray_ref.get("icon")
+        if tr is not None:
+            try:
+                tr.notify(
+                    "ยังทำงานอยู่ที่ไอคอนถาด — ดับเบิลคลิกเพื่อเปิดหน้าต่างหลัก",
+                    "XT Downloader",
+                )
+            except Exception:
+                pass
+
     def close_to_tray(self) -> bool:
         w = self._win_ref.get("window")
         if w is not None:
             try:
                 w.hide()
+                threading.Thread(target=self._notify_tray_minimized, daemon=True).start()
+                return True
+            except Exception:
+                pass
+        return False
+
+    def resize_splash(self, width: int, height: int) -> bool:
+        w = self._win_ref.get("window")
+        if w is not None:
+            try:
+                ww, hh = max(360, int(width)), max(220, int(height))
+                x, y = get_screen_center(ww, hh)
+                w.resize(ww, hh)
+                w.move(x, y)
+                return True
+            except Exception:
+                pass
+        return False
+
+    def enter_main_app(self) -> bool:
+        w = self._win_ref.get("window")
+        if w is not None:
+            try:
+                x, y = get_screen_center(MAIN_WIDTH, MAIN_HEIGHT)
+                w.resize(MAIN_WIDTH, MAIN_HEIGHT)
+                w.move(x, y)
+                w.load_url(DESKTOP_URL)
                 return True
             except Exception:
                 pass
@@ -177,6 +233,31 @@ class DesktopBridgeApi:
             webbrowser.open(f"{APP_URL}{url}")
             return True
         return False
+
+    def restart_app(self) -> bool:
+        """Spawn a detached relauncher after 1.5s and cleanly exit the current instance."""
+        try:
+            if getattr(sys, "frozen", False):
+                relaunch_cmd = f'"{sys.executable}"'
+            else:
+                pyw = Path(sys.executable).with_name("pythonw.exe")
+                exe = str(pyw) if pyw.exists() else sys.executable
+                relaunch_cmd = f'"{exe}" "{Path(__file__).resolve()}"'
+
+            helper = DATA_DIR / "temp_downloads" / "xt_relaunch.bat"
+            helper.parent.mkdir(parents=True, exist_ok=True)
+            helper.write_text(
+                f"@echo off\r\ntimeout /t 2 /nobreak >nul\r\nstart \"\" {relaunch_cmd}\r\ndel \"%~f0\" >nul 2>&1\r\n",
+                encoding="utf-8",
+            )
+            subprocess.Popen(
+                ["cmd", "/c", str(helper)],
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0),
+            )
+        except Exception:
+            pass
+        threading.Thread(target=lambda: (time.sleep(0.2), self._quit_fn()), daemon=True).start()
+        return True
 
     def quit_app(self) -> bool:
         self._quit_fn()
@@ -282,7 +363,7 @@ def main() -> None:
     tray_thread = threading.Thread(target=start_tray, daemon=True)
     tray_thread.start()
 
-    # Launch True Frameless Windows 11 Desktop App (Edge WebView2)
+    # Launch True Frameless Windows 11 Desktop App (starts with Splash Version Check unless --minimized!)
     if not browser_only:
         try:
             import webview
@@ -293,15 +374,22 @@ def main() -> None:
             win_title = "XT Downloader"
             storage_dir = DATA_DIR / "webview_profile"
             storage_dir.mkdir(parents=True, exist_ok=True)
-            js_api = DesktopBridgeApi(win_ref, quit_all)
+            js_api = DesktopBridgeApi(win_ref, tray_ref, quit_all)
+
+            init_w = MAIN_WIDTH if minimized else SPLASH_WIDTH
+            init_h = MAIN_HEIGHT if minimized else SPLASH_HEIGHT
+            init_x, init_y = get_screen_center(init_w, init_h)
+            init_url = DESKTOP_URL if minimized else SPLASH_URL
 
             window = webview.create_window(
                 title=win_title,
-                url=DESKTOP_URL,
-                width=1240,
-                height=820,
-                min_size=(940, 620),
-                background_color="#050507",
+                url=init_url,
+                x=init_x,
+                y=init_y,
+                width=init_w,
+                height=init_h,
+                min_size=(380, 230),
+                background_color="#141419",
                 frameless=True,
                 easy_drag=False,
                 resizable=True,
@@ -315,6 +403,7 @@ def main() -> None:
                     return True
                 try:
                     window.hide()
+                    threading.Thread(target=js_api._notify_tray_minimized, daemon=True).start()
                 except Exception:
                     pass
                 return False
@@ -327,7 +416,7 @@ def main() -> None:
             window.events.shown += on_shown
             if not minimized:
                 threading.Thread(
-                    target=lambda: (time.sleep(0.45), apply_windows_chrome_and_icon(win_title)),
+                    target=lambda: (time.sleep(0.35), apply_windows_chrome_and_icon(win_title)),
                     daemon=True,
                 ).start()
 

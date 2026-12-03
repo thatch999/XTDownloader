@@ -2,7 +2,7 @@
 ; Compile with Inno Setup 6 (ISCC.exe build\installer.iss) after running build\build_core.py
 
 #define MyAppName "XT Downloader"
-#define MyAppVersion "4.5.0"
+#define MyAppVersion "4.6.0"
 #define MyAppPublisher "XT Downloader"
 #define MyAppURL "https://github.com/thatch999/XTDownloader"
 #define MyAppExeName "XTDownloader.exe"

@@ -159,7 +159,7 @@
 
   const sbRight = document.createElement("div");
   sbRight.className = "win-sb-right";
-  sbRight.innerHTML = "<span>XT Downloader v4.5.0</span>";
+  sbRight.innerHTML = "<span>XT Downloader v4.6.0</span>";
 
   statusbar.appendChild(sbLeft);
   statusbar.appendChild(sbLogBtn);

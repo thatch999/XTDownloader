@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XT Downloader</title>
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=4.3" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #141419;
+      color: #ffffff;
+      font-family: "Noto Sans Thai", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    .splash-card {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 26px 34px;
+      background:
+        radial-gradient(circle at 50% 18%, rgba(37, 99, 235, 0.16) 0%, transparent 56%),
+        #141419;
+      border: 1px solid #262632;
+      gap: 12px;
+    }
+
+    .splash-close {
+      position: absolute;
+      top: 8px;
+      right: 10px;
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: #71717a;
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.14s, color 0.14s;
+    }
+
+    .splash-close:hover {
+      background: #e81123;
+      color: #ffffff;
+    }
+
+    .splash-logo {
+      width: 68px;
+      height: 68px;
+      border-radius: 16px;
+      object-fit: contain;
+      filter: drop-shadow(0 8px 20px rgba(37, 99, 235, 0.42));
+    }
+
+    .splash-title {
+      font-size: 1.38rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+    }
+
+    .splash-status-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-size: 0.9rem;
+      color: #d4d4d8;
+      min-height: 24px;
+    }
+
+    .splash-spinner {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(255, 255, 255, 0.14);
+      border-top-color: #3b82f6;
+      border-right-color: #facc15;
+      animation: spin 0.8s linear infinite;
+      flex-shrink: 0;
+    }
+
+    .splash-spinner.hidden {
+      display: none;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Update Available Panel (expands cleanly inside splash when newer version is found) */
+    .update-panel {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 2px;
+    }
+
+    .update-panel.hidden {
+      display: none;
+    }
+
+    .update-notes {
+      max-height: 82px;
+      overflow-y: auto;
+      background: #0c0c10;
+      border: 1px solid #242430;
+      border-radius: 8px;
+      padding: 8px 12px 8px 24px;
+      font-size: 0.78rem;
+      color: #d4d4d8;
+      line-height: 1.5;
+    }
+
+    .update-btn-row {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .s-btn {
+      flex: 1;
+      height: 36px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .s-btn-blue {
+      background: #2563eb;
+      color: #ffffff;
+    }
+
+    .s-btn-blue:hover:not(:disabled) {
+      background: #1d4ed8;
+    }
+
+    .s-btn-dark {
+      background: #1e1e26;
+      border-color: #2f2f3c;
+      color: #e4e4e7;
+    }
+
+    .s-btn-dark:hover:not(:disabled) {
+      background: #272733;
+      border-color: #3b82f6;
+    }
+
+    .s-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .prog-wrap {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .prog-wrap.hidden {
+      display: none;
+    }
+
+    .prog-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: #0a0a0d;
+      border: 1px solid #262632;
+      overflow: hidden;
+    }
+
+    .prog-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #2563eb, #60a5fa);
+      transition: width 0.25s ease;
+    }
+
+    .prog-text {
+      font-size: 0.76rem;
+      color: #93c5fd;
+      text-align: center;
+    }
+
+    .splash-ver-tag {
+      position: absolute;
+      bottom: 11px;
+      left: 16px;
+      font-size: 0.72rem;
+      color: #71717a;
+    }
+
+    .splash-report-link {
+      position: absolute;
+      bottom: 10px;
+      right: 16px;
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: #a1a1aa;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+      background: none;
+      border: none;
+      font-family: inherit;
+    }
+
+    .splash-report-link:hover {
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <div class="splash-card pywebview-drag-region">
+    <button id="splash-close-btn" class="splash-close" type="button" title="ปิดโปรแกรม">✕</button>
+
+    <img class="splash-logo" src="/static/logo.png?v=4.3" alt="XT Downloader" draggable="false" />
+    <div class="splash-title">XT Downloader</div>
+
+    <div class="splash-status-row">
+      <span id="splash-spinner" class="splash-spinner" aria-hidden="true"></span>
+      <span id="splash-status-text">กำลังตรวจเวอร์ชัน...</span>
+    </div>
+
+    <div id="update-panel" class="update-panel hidden">
+      <ul id="update-notes" class="update-notes"></ul>
+      <div id="prog-wrap" class="prog-wrap hidden">
+        <div class="prog-track"><div id="prog-fill" class="prog-fill"></div></div>
+        <div id="prog-text" class="prog-text">กำลังเตรียมอัปเดต...</div>
+      </div>
+      <div class="update-btn-row">
+        <button id="btn-update-now" class="s-btn s-btn-blue" type="button">⬇ อัปเดตตอนนี้</button>
+        <button id="btn-skip" class="s-btn s-btn-dark" type="button">ข้ามไปใช้งานก่อน</button>
+      </div>
+    </div>
+
+    <span id="splash-ver-tag" class="splash-ver-tag">v4.6.0</span>
+    <button id="report-issue-btn" class="splash-report-link" type="button">แจ้งปัญหา</button>
+  </div>
+
+  <script>
+    (() => {
+      const spinner = document.getElementById("splash-spinner");
+      const statusText = document.getElementById("splash-status-text");
+      const updatePanel = document.getElementById("update-panel");
+      const updateNotes = document.getElementById("update-notes");
+      const progWrap = document.getElementById("prog-wrap");
+      const progFill = document.getElementById("prog-fill");
+      const progText = document.getElementById("prog-text");
+      const btnUpdateNow = document.getElementById("btn-update-now");
+      const btnSkip = document.getElementById("btn-skip");
+      const verTag = document.getElementById("splash-ver-tag");
+      const reportBtn = document.getElementById("report-issue-btn");
+      const closeBtn = document.getElementById("splash-close-btn");
+
+      let repoSlug = "thatch999/XTDownloader";
+
+      function enterMainApp() {
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.enter_main_app) {
+          window.pywebview.api.enter_main_app();
+        } else {
+          window.location.replace("/?desktop=1");
+        }
+      }
+
+      closeBtn.addEventListener("click", () => {
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.quit_app) {
+          window.pywebview.api.quit_app();
+        } else {
+          window.close();
+        }
+      });
+
+      reportBtn.addEventListener("click", () => {
+        const url = `https://github.com/${repoSlug}/issues`;
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.open_external) {
+          window.pywebview.api.open_external(url);
+        } else {
+          window.open(url, "_blank", "noopener");
+        }
+      });
+
+      btnSkip.addEventListener("click", enterMainApp);
+
+      btnUpdateNow.addEventListener("click", async () => {
+        btnUpdateNow.disabled = true;
+        btnSkip.disabled = true;
+        progWrap.classList.remove("hidden");
+        spinner.classList.remove("hidden");
+        statusText.textContent = "กำลังดาวน์โหลดและติดตั้งอัปเดต...";
+        try {
+          const r = await fetch("/api/update/apply", { method: "POST" });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(d.detail || "ไม่สามารถเริ่มอัปเดตได้");
+
+          const timer = setInterval(async () => {
+            try {
+              const pr = await fetch("/api/update/progress");
+              const pd = await pr.json();
+              progFill.style.width = `${Math.min(100, Number(pd.progress || 0))}%`;
+              progText.textContent = pd.error ? `❌ ${pd.error}` : pd.message || "กำลังอัปเดต...";
+              if (pd.status === "completed") {
+                clearInterval(timer);
+                spinner.classList.add("hidden");
+                statusText.textContent = "✅ อัปเดตสำเร็จ! กำลังเปิดโปรแกรมใหม่...";
+                setTimeout(() => {
+                  if (window.pywebview && window.pywebview.api && window.pywebview.api.restart_app) {
+                    window.pywebview.api.restart_app();
+                  } else {
+                    enterMainApp();
+                  }
+                }, 900);
+              } else if (pd.status === "error") {
+                clearInterval(timer);
+                spinner.classList.add("hidden");
+                statusText.textContent = "⚠️ อัปเดตไม่สำเร็จ";
+                btnUpdateNow.disabled = false;
+                btnSkip.disabled = false;
+              }
+            } catch {}
+          }, 450);
+        } catch (err) {
+          spinner.classList.add("hidden");
+          progText.textContent = `❌ ${err.message}`;
+          btnUpdateNow.disabled = false;
+          btnSkip.disabled = false;
+        }
+      });
+
+      // Disable browser right-click menu on splash
+      document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      async function runStartupCheck() {
+        try {
+          const stRes = await fetch("/api/update/status");
+          const st = await stRes.json();
+          if (st && st.current_version) verTag.textContent = `v${st.current_version}`;
+          if (st && st.github_repo) repoSlug = st.github_repo;
+        } catch {}
+
+        // Race /api/update/check against a 4.5s timeout so offline startup stays snappy
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4500);
+        try {
+          const res = await fetch("/api/update/check", { method: "POST", signal: controller.signal });
+          clearTimeout(timeoutId);
+          const info = await res.json();
+
+          if (info && info.has_update && info.patch_url) {
+            spinner.classList.add("hidden");
+            statusText.textContent = `🎉 พบเวอร์ชันใหม่ v${info.latest_version}!`;
+            const notes = (info.changelog && info.changelog.length)
+              ? info.changelog
+              : [`อัปเดตจาก v${info.current_version} เป็น v${info.latest_version}`];
+            updateNotes.innerHTML = notes.map((n) => `<li>${n}</li>`).join("");
+            if (info.patch_size_str) {
+              btnUpdateNow.textContent = `⬇ อัปเดตตอนนี้ (${info.patch_size_str})`;
+            }
+            updatePanel.classList.remove("hidden");
+            if (window.pywebview && window.pywebview.api && window.pywebview.api.resize_splash) {
+              window.pywebview.api.resize_splash(430, 360);
+            }
+            return;
+          }
+
+          spinner.classList.add("hidden");
+          statusText.textContent = `✓ เวอร์ชันล่าสุดแล้ว (${verTag.textContent})`;
+          setTimeout(enterMainApp, 480);
+        } catch {
+          clearTimeout(timeoutId);
+          statusText.textContent = "กำลังเปิดหน้าต่างหลัก...";
+          setTimeout(enterMainApp, 350);
+        }
+      }
+
+      setTimeout(runStartupCheck, 220);
+    })();
+  </script>
+</body>
+</html>
