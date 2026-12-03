@@ -26,11 +26,35 @@ DESKTOP_URL = f"http://{HOST}:{PORT}/?desktop=1"
 SPLASH_URL = f"http://{HOST}:{PORT}/splash"
 REG_RUN_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 REG_VALUE_NAME = "XTDownloader"
+APP_USER_MODEL_ID = "XTDownloader.DesktopApp"
 
 MAIN_WIDTH = 1240
 MAIN_HEIGHT = 820
 SPLASH_WIDTH = 400
 SPLASH_HEIGHT = 250
+
+
+def register_windows_app_identity() -> None:
+    """
+    Set explicit Windows AppUserModelID + HKCU display name/icon so Windows Toast
+    Notifications & Taskbar show 'XT Downloader' instead of 'Python' even in local dev mode.
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
+    except Exception:
+        pass
+    try:
+        reg_path = rf"Software\Classes\AppUserModelId\{APP_USER_MODEL_ID}"
+        ico_path = APP_DIR / "frontend" / "logo.ico"
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, reg_path) as key:
+            winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, "XT Downloader")
+            if ico_path.exists():
+                winreg.SetValueEx(key, "IconUri", 0, winreg.REG_SZ, str(ico_path))
+                winreg.SetValueEx(key, "IconBackgroundColor", 0, winreg.REG_SZ, "FF000000")
+    except OSError:
+        pass
 
 
 def is_server_running() -> bool:
@@ -178,13 +202,35 @@ class DesktopBridgeApi:
         return False
 
     def _notify_tray_minimized(self) -> None:
+        title = "XT Downloader"
+        msg = "ยังทำงานอยู่ที่ไอคอนถาด — ดับเบิลคลิกเพื่อเปิดหน้าต่างหลัก"
+        # Use native Windows 10/11 WinRT Toast bound to our registered AppUserModelId
+        # so the header ALWAYS says "XT Downloader" (never "Python"!)
+        if sys.platform == "win32":
+            try:
+                ps_script = (
+                    "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; "
+                    "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null; "
+                    f"$xml = New-Object Windows.Data.Xml.Dom.XmlDocument; "
+                    f"$xml.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text>{title}</text><text>{msg}</text></binding></visual></toast>'); "
+                    f"$toast = [Windows.UI.Notifications.ToastNotification]::new($xml); "
+                    f"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{APP_USER_MODEL_ID}').Show($toast);"
+                )
+                res = subprocess.run(
+                    ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps_script],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+                if res.returncode == 0:
+                    return
+            except Exception:
+                pass
         tr = self._tray_ref.get("icon")
         if tr is not None:
             try:
-                tr.notify(
-                    "ยังทำงานอยู่ที่ไอคอนถาด — ดับเบิลคลิกเพื่อเปิดหน้าต่างหลัก",
-                    "XT Downloader",
-                )
+                tr.notify(msg, title)
             except Exception:
                 pass
 
@@ -265,6 +311,7 @@ class DesktopBridgeApi:
 
 
 def main() -> None:
+    register_windows_app_identity()
     minimized = "--minimized" in sys.argv
     browser_only = "--browser" in sys.argv
 
