@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>คู่มือติดตั้ง XT Downloader Extension ด้วยตนเอง</title>
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=4.3" />
+  <link rel="apple-touch-icon" href="/static/logo.png?v=4.3" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/pikachu-theme.css?v=4.8" />
+  <style>
+    :root {
+      --bg-page: #000000;
+      --bg-card: #0e0e11;
+      --bg-elevated: #17171d;
+      --bg-input: #08080a;
+      --border: #24242e;
+      --text-primary: #ffffff;
+      --text-secondary: #a1a1aa;
+      --blue: #2563eb;
+      --blue-hover: #1d4ed8;
+      --blue-soft: rgba(37, 99, 235, 0.16);
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg-page);
+      color: var(--text-primary);
+      font-family: "Noto Sans Thai", "Inter", system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+
+    .guide-shell {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    /* Header */
+    .guide-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-logo {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+      background: transparent;
+      object-fit: contain;
+      display: block;
+      filter: drop-shadow(0 4px 14px rgba(37, 99, 235, 0.35));
+      flex-shrink: 0;
+    }
+
+    .brand-row h1 {
+      font-size: 1.32rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-row p {
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 40px;
+      padding: 0 16px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--blue);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--blue-hover);
+    }
+
+    .btn-secondary {
+      background: var(--bg-elevated);
+      border-color: var(--border);
+      color: var(--text-primary);
+    }
+
+    .btn-secondary:hover {
+      background: #22222c;
+      border-color: var(--blue);
+    }
+
+    .btn-sm {
+      height: 36px;
+      padding: 0 13px;
+      font-size: 0.82rem;
+    }
+
+    /* Live Status Banner */
+    .live-status-card {
+      position: sticky;
+      top: 12px;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding: 14px 18px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: rgba(14, 14, 17, 0.94);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    }
+
+    .live-status-card.installed {
+      border-color: rgba(34, 197, 94, 0.55);
+      background: rgba(12, 26, 17, 0.95);
+    }
+
+    .live-status-card.missing {
+      border-color: rgba(245, 158, 11, 0.5);
+    }
+
+    .status-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex: 1;
+      min-width: 240px;
+    }
+
+    .status-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--blue);
+      flex-shrink: 0;
+    }
+
+    .live-status-card.installed .status-dot {
+      background: var(--green);
+      box-shadow: 0 0 12px rgba(34, 197, 94, 0.8);
+    }
+
+    .live-status-card.missing .status-dot {
+      background: var(--amber);
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.7);
+    }
+
+    .status-title {
+      font-size: 0.94rem;
+      font-weight: 700;
+    }
+
+    .status-sub {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    /* Generic Card */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .section-title {
+      font-size: 1.08rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-sub {
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    /* Two-column prepare methods */
+    .method-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 16px;
+    }
+
+    .method-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .method-box.recommended {
+      border-color: rgba(37, 99, 235, 0.55);
+      background: linear-gradient(180deg, rgba(37, 99, 235, 0.08), var(--bg-input));
+    }
+
+    .method-tag {
+      display: inline-flex;
+      align-items: center;
+      width: fit-content;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: var(--blue-soft);
+      color: #93c5fd;
+      border: 1px solid rgba(37, 99, 235, 0.45);
+    }
+
+    .method-tag.muted {
+      background: var(--bg-elevated);
+      color: #d4d4d8;
+      border-color: var(--border);
+    }
+
+    .method-box h3 {
+      font-size: 0.96rem;
+      font-weight: 700;
+    }
+
+    .method-box p {
+      font-size: 0.83rem;
+      color: var(--text-secondary);
+    }
+
+    .path-input {
+      width: 100%;
+      height: 38px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #000000;
+      color: #93c5fd;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Browser Tabs */
+    .browser-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      background: var(--bg-input);
+      padding: 6px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+    }
+
+    .browser-tab {
+      height: 40px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .browser-tab:hover {
+      background: var(--bg-elevated);
+      color: #ffffff;
+    }
+
+    .browser-tab.active {
+      background: var(--blue);
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+    }
+
+    /* Step Cards */
+    .steps-list {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .step-card {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 18px;
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 18px;
+      align-items: center;
+    }
+
+    .step-text {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .step-badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--blue);
+      color: #ffffff;
+      font-size: 0.84rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .step-header h3 {
+      font-size: 0.98rem;
+      font-weight: 700;
+    }
+
+    .step-text p,
+    .step-text li {
+      font-size: 0.84rem;
+      color: #d4d4d8;
+    }
+
+    .step-text ul {
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    code {
+      color: #93c5fd;
+      background: rgba(37, 99, 235, 0.16);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+    }
+
+    /* Visual UI Mockups */
+    .mockup-box {
+      background: #14141a;
+      border: 1px solid #2b2b38;
+      border-radius: 12px;
+      overflow: hidden;
+      font-size: 0.78rem;
+    }
+
+    .mockup-chrome-top {
+      background: #1d1d26;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid #2b2b38;
+    }
+
+    .mockup-dots {
+      display: flex;
+      gap: 5px;
+    }
+
+    .mockup-dots span {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #3f3f4e;
+    }
+
+    .mockup-urlbar {
+      flex: 1;
+      background: #0b0b0f;
+      border: 1px solid var(--blue);
+      border-radius: 999px;
+      padding: 4px 12px;
+      color: #93c5fd;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.76rem;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+    }
+
+    .mockup-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .mockup-ext-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      background: #0e0e13;
+      border: 1px solid #272733;
+      border-radius: 8px;
+    }
+
+    .mockup-toggle-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--blue);
+      background: rgba(37, 99, 235, 0.14);
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    .mockup-switch {
+      width: 30px;
+      height: 16px;
+      border-radius: 999px;
+      background: var(--blue);
+      position: relative;
+    }
+
+    .mockup-switch::after {
+      content: "";
+      position: absolute;
+      right: 2px;
+      top: 2px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #ffffff;
+    }
+
+    .mockup-action-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .mockup-btn-hl {
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: var(--blue);
+      color: #ffffff;
+      font-weight: 700;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.3);
+    }
+
+    .mockup-btn-dim {
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: #1f1f28;
+      color: #71717a;
+      border: 1px solid #2e2e3b;
+    }
+
+    .mockup-dialog {
+      background: #0b0b0f;
+      border: 1px solid #2d2d3b;
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .mockup-dialog-path {
+      background: #171720;
+      border: 1px solid var(--blue);
+      border-radius: 6px;
+      padding: 5px 8px;
+      color: #93c5fd;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.72rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .mockup-dialog-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .mockup-pin-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      background: #0e0e13;
+      border: 1px solid #2b2b38;
+      border-radius: 8px;
+    }
+
+    .mockup-xt-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+    }
+
+    .mockup-xt-mini {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      background: transparent;
+      object-fit: contain;
+      display: block;
+    }
+
+    .mockup-pin-btn {
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: rgba(37, 99, 235, 0.2);
+      border: 1px solid var(--blue);
+      color: #93c5fd;
+      font-weight: 700;
+    }
+
+    /* Troubleshooting */
+    .tips-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .tip-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .tip-box h4 {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: #93c5fd;
+    }
+
+    .tip-box p {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    .guide-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    @media (max-width: 780px) {
+      .method-grid,
+      .step-card,
+      .tips-grid {
+        grid-template-columns: 1fr;
+      }
+      .browser-tabs {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="guide-shell">
+    <!-- Header -->
+    <header class="guide-header">
+      <div class="brand-row">
+        <img class="brand-logo" src="/static/logo.png?v=4.3" alt="XT Downloader Logo" />
+        <div>
+          <h1>คู่มือติดตั้ง XT Downloader Extension ด้วยตนเอง</h1>
+          <p>เปิดหน้านี้ทิ้งไว้ข้างๆ แท็บเบราว์เซอร์เพื่อทำตามทีละขั้น — ติดตั้งครั้งเดียว ใช้งานได้ทุกเว็บวิดีโอ</p>
+        </div>
+      </div>
+      <a href="/" class="btn btn-secondary">← กลับหน้าหลัก XT Downloader</a>
+    </header>
+
+    <!-- Sticky Real-Time Status Checker -->
+    <section id="live-status-card" class="live-status-card">
+      <div class="status-left">
+        <span class="status-dot" aria-hidden="true"></span>
+        <div>
+          <div id="status-title" class="status-title">กำลังตรวจเช็กสถานะ XT Downloader Extension...</div>
+          <div id="status-sub" class="status-sub">เมื่อกด Load unpacked เสร็จแล้ว กลับมาหน้านี้ระบบจะเช็กให้อัตโนมัติหรือกดปุ่มด้านขวาได้เลย</div>
+        </div>
+      </div>
+      <button id="check-now-btn" class="btn btn-primary btn-sm" type="button">🔍 เช็กสถานะการติดตั้งตอนนี้</button>
+    </section>
+
+    <!-- Prepare Extension Files (Method A & Method B) -->
+    <section class="card">
+      <div>
+        <h2 class="section-title">📦 เตรียมไฟล์ส่วนขยาย (แนบมาพร้อมโปรแกรมแล้ว)</h2>
+        <p class="section-sub">เลือกวิธีที่สะดวกได้เลย — ถ้าติดตั้งบนเครื่องนี้แนะนำ <strong>วิธี A</strong> เพราะไม่ต้องแตกไฟล์ครับ</p>
+      </div>
+
+      <div class="method-grid">
+        <div class="method-box recommended">
+          <span class="method-tag">วิธี A • แนะนำ (เร็วที่สุด)</span>
+          <h3>ใช้โฟลเดอร์ extension ในเครื่องทันที</h3>
+          <p>โปรแกรมมีโฟลเดอร์ส่วนขยายพร้อมใช้งานอยู่แล้ว กดคัดลอกพาธด้านล่างเพื่อนำไปวางตอนกด <strong>Load unpacked</strong> ได้ทันที</p>
+          <input id="ext-path-input" class="path-input" type="text" readonly value="กำลังโหลดที่อยู่โฟลเดอร์..." />
+          <div class="btn-row">
+            <button id="copy-path-btn" class="btn btn-primary btn-sm" type="button">📋 คัดลอกพาธโฟลเดอร์</button>
+            <button id="open-ext-dir-btn" class="btn btn-secondary btn-sm" type="button">📂 เปิดโฟลเดอร์ extension</button>
+          </div>
+        </div>
+
+        <div class="method-box">
+          <span class="method-tag muted">วิธี B • แตกไฟล์เอง / Firefox .XPI / เครื่องอื่น</span>
+          <h3>ดาวน์โหลดแพ็กเกจ Extension (.ZIP / .XPI)</h3>
+          <p>สำหรับ Chrome/Edge/Brave ใช้ไฟล์ <strong>.ZIP</strong> แล้วแตกโฟลเดอร์ ส่วน <strong>Firefox</strong> (Developer Edition / Nightly / Waterfox / LibreWolf) ใช้ไฟล์ <strong>.XPI</strong> ได้เลย</p>
+          <div class="btn-row" style="margin-top: auto;">
+            <a href="/api/ext/download-zip" download="XT_Downloader_Extension.zip" class="btn btn-secondary btn-sm" style="flex: 1;">
+              ⬇ โหลด .ZIP (Chrome/Edge)
+            </a>
+            <a href="/api/ext/download-xpi" download="XT_Downloader_Extension.xpi" class="btn btn-secondary btn-sm" style="flex: 1;">
+              🦊 โหลด .XPI (Firefox)
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step-by-step Manual Guide with Browser Switcher -->
+    <section class="card">
+      <div>
+        <h2 class="section-title">🧭 ขั้นตอนการติดตั้งด้วยตนเอง (ทีละขั้นตอน)</h2>
+        <p class="section-sub">เลือกเบราว์เซอร์ที่คุณใช้งานด้านล่าง ลิงก์และชื่อปุ่มจะปรับตามเบราว์เซอร์ของคุณทันที</p>
+      </div>
+
+      <div class="browser-tabs" role="tablist" aria-label="เลือกเบราว์เซอร์">
+        <button class="browser-tab active" type="button" data-browser="chrome">Google Chrome</button>
+        <button class="browser-tab" type="button" data-browser="edge">Microsoft Edge</button>
+        <button class="browser-tab" type="button" data-browser="firefox">🦊 Mozilla Firefox</button>
+        <button class="browser-tab" type="button" data-browser="brave">Brave Browser</button>
+      </div>
+
+      <div class="steps-list">
+        <!-- Step 1 -->
+        <article class="step-card">
+          <div class="step-text">
+            <div class="step-header">
+              <span class="step-badge">1</span>
+              <h3>เปิดหน้าจัดการส่วนขยายของ <span class="b-name">Google Chrome</span></h3>
+            </div>
+            <p id="step1-desc">
+              เบราว์เซอร์ไม่อนุญาตให้คลิกลิงก์เปิดหน้าตั้งค่าโดยตรง ให้กดปุ่มคัดลอกด้านล่าง แล้วนำไปวางในช่อง URL (แถบด้านบนสุดของแท็บใหม่) จากนั้นกด <strong>Enter</strong>
+            </p>
+            <div class="btn-row">
+              <button id="copy-ext-url-btn" class="btn btn-primary btn-sm" type="button">
+                📋 คัดลอก chrome://extensions
+              </button>
+            </div>
+          </div>
+          <div class="mockup-box" aria-hidden="true">
+            <div class="mockup-chrome-top">
+              <div class="mockup-dots"><span></span><span></span><span></span></div>
+              <div id="mockup-url-text" class="mockup-urlbar">chrome://extensions</div>
+            </div>
+            <div class="mockup-body">
+              <div style="color: #a1a1aa; font-size: 0.76rem;">
+                วางในช่อง URL แท็บใหม่ แล้วกด <strong style="color: #fff;">Enter</strong>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Step 2 -->
+        <article class="step-card">
+          <div class="step-text">
+            <div class="step-header">
+              <span class="step-badge">2</span>
+              <h3 id="step2-title">เปิดสวิตช์ Developer mode (โหมดนักพัฒนาซอฟต์แวร์)</h3>
+            </div>
+            <p id="step2-desc">
+              มองหาสวิตช์ <strong>Developer mode (โหมดนักพัฒนาซอฟต์แวร์)</strong> ที่บริเวณ <strong>มุมขวาบน</strong> ของหน้าจอ แล้วคลิกเปิดให้เป็นสีน้ำเงิน
+            </p>
+          </div>
+          <div class="mockup-box" aria-hidden="true">
+            <div class="mockup-body">
+              <div class="mockup-ext-bar">
+                <strong id="mockup-bar-title" style="color: #fff;">Extensions (ส่วนขยาย)</strong>
+                <span id="mockup-toggle-wrap" class="mockup-toggle-wrap">
+                  <span id="mockup-toggle-label">Developer mode</span>
+                  <span id="mockup-switch-dot" class="mockup-switch"></span>
+                </span>
+              </div>
+              <div id="mockup-dev-hint" style="color: #93c5fd; font-size: 0.74rem;">
+                ↗ ตำแหน่งสวิตช์อยู่มุมขวาบนของหน้า chrome://extensions
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Step 3 -->
+        <article class="step-card">
+          <div class="step-text">
+            <div class="step-header">
+              <span class="step-badge">3</span>
+              <h3 id="step3-title">กดปุ่ม Load unpacked แล้วเลือกโฟลเดอร์ <code>extension</code></h3>
+            </div>
+            <ul id="step3-list">
+              <li>กดปุ่ม <strong>Load unpacked (โหลดส่วนขยายที่คลายแพ็กแล้ว)</strong> ที่โผล่ขึ้นมา</li>
+              <li>ในหน้าต่างเลือกโฟลเดอร์ คลิกที่ช่องพาธด้านบน → กด <code>Ctrl + V</code> วางพาธที่คัดลอกไว้ → กด <strong>Enter</strong></li>
+              <li>กดปุ่ม <strong>Select Folder (เลือกโฟลเดอร์)</strong> เพื่อยืนยัน</li>
+            </ul>
+            <div class="btn-row">
+              <button id="copy-path-btn-2" class="btn btn-secondary btn-sm" type="button">📋 คัดลอกพาธโฟลเดอร์อีกครั้ง</button>
+            </div>
+          </div>
+          <div class="mockup-box" aria-hidden="true">
+            <div class="mockup-body">
+              <div class="mockup-action-bar">
+                <span id="mockup-load-btn" class="mockup-btn-hl">Load unpacked</span>
+                <span id="mockup-dim-1" class="mockup-btn-dim">Pack extension</span>
+                <span id="mockup-dim-2" class="mockup-btn-dim">Update</span>
+              </div>
+              <div class="mockup-dialog">
+                <div id="mockup-dialog-title" style="color: #a1a1aa; font-size: 0.72rem;">Select the extension directory:</div>
+                <div id="mockup-dialog-path" class="mockup-dialog-path">c:\Users\Murphy\XT Downloader\extension</div>
+                <div class="mockup-dialog-foot">
+                  <span id="mockup-dialog-ok" class="mockup-btn-hl" style="padding: 4px 10px; font-size: 0.72rem;">Select Folder</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Step 4 -->
+        <article class="step-card">
+          <div class="step-text">
+            <div class="step-header">
+              <span class="step-badge">4</span>
+              <h3 id="step4-title">ปักหมุดไอคอน XT (Pin) และทดสอบใช้งาน</h3>
+            </div>
+            <ul id="step4-list">
+              <li>คลิกไอคอนรูปจิ๊กซอว์ <strong>🧩</strong> มุมขวาบนของเบราว์เซอร์</li>
+              <li>กดรูปหมุด <strong>📌</strong> ด้านข้างชื่อ <strong>XT Downloader Extension</strong> เพื่อแสดงไอคอนสีน้ำเงินไว้บนแถบตลอดเวลา</li>
+              <li>กลับมากดปุ่ม <strong>🔍 เช็กสถานะการติดตั้งตอนนี้</strong> ด้านบนสุดของหน้านี้เพื่อยืนยันว่าพร้อมใช้งานแล้ว!</li>
+            </ul>
+          </div>
+          <div class="mockup-box" aria-hidden="true">
+            <div class="mockup-body">
+              <div class="mockup-pin-row">
+                <span class="mockup-xt-chip">
+                  <img class="mockup-xt-mini" src="/static/favicon.png?v=4.3" alt="XT" />
+                  <span>XT Downloader Extension</span>
+                </span>
+                <span id="mockup-pin-badge" class="mockup-pin-btn">📌 ปักหมุด</span>
+              </div>
+              <div id="mockup-step4-note" style="color: #86efac; font-size: 0.74rem;">
+                ✓ เมื่อเข้าเว็บวิดีโอ (YouTube, X, FB, Reels, IG, TikTok ฯลฯ) เอาเมาส์ชี้บนวิดีโอจะมีปุ่ม <strong>⬇ ดาวน์โหลดวิดีโอนี้</strong> ขึ้นทันที
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Tips & Troubleshooting -->
+    <section class="card">
+      <h2 class="section-title">💡 ข้อควรรู้ &amp; การแก้ปัญหาเบื้องต้น</h2>
+      <div class="tips-grid">
+        <div class="tip-box">
+          <h4>1. ห้ามลบหรือย้ายโฟลเดอร์ extension</h4>
+          <p>ส่วนขยายแบบติดตั้งด้วยตนเอง (Load unpacked) จะอ่านไฟล์จากโฟลเดอร์นั้นโดยตรง หากลบหรือย้ายโฟลเดอร์ ส่วนขยายจะหายไปและต้องโหลดใหม่</p>
+        </div>
+        <div class="tip-box">
+          <h4>2. ไม่เห็นปุ่มลอยบนหน้าเว็บวิดีโอ</h4>
+          <p>หลังติดตั้งเสร็จให้รีเฟรชแท็บวิดีโอที่เปิดค้างไว้ 1 ครั้ง (กด F5) หรือกดคลิกที่ไอคอน <strong>XT</strong> บนแถบเบราว์เซอร์เพื่อเลือกโหลดวิดีโอทั้งหมดในหน้านั้น</p>
+        </div>
+        <div class="tip-box">
+          <h4>3. วิธีอัปเดตเมื่อโปรแกรมออกเวอร์ชันใหม่</h4>
+          <p>เข้าหน้า <code>chrome://extensions</code> (หรือ <code>edge://extensions</code>) แล้วกดปุ่มลูกศรหมุน <strong>🔄 Reload</strong> ที่การ์ด <strong>XT Downloader Extension</strong> ได้เลย</p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="guide-footer">
+      <span>XT Downloader v4.2 • คู่มือติดตั้ง XT Downloader Extension ด้วยตนเอง</span>
+      <a href="/" class="btn btn-primary btn-sm">← กลับไปใช้งาน XT Downloader</a>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const liveCard = document.getElementById("live-status-card");
+      const statusTitle = document.getElementById("status-title");
+      const statusSub = document.getElementById("status-sub");
+      const checkNowBtn = document.getElementById("check-now-btn");
+      const extPathInput = document.getElementById("ext-path-input");
+      const copyPathBtn = document.getElementById("copy-path-btn");
+      const copyPathBtn2 = document.getElementById("copy-path-btn-2");
+      const openExtDirBtn = document.getElementById("open-ext-dir-btn");
+      const mockupDialogPath = document.getElementById("mockup-dialog-path");
+
+      const browserTabs = document.querySelectorAll(".browser-tab");
+      const copyExtUrlBtn = document.getElementById("copy-ext-url-btn");
+      const mockupUrlText = document.getElementById("mockup-url-text");
+      const step2Title = document.getElementById("step2-title");
+      const step2Desc = document.getElementById("step2-desc");
+      const mockupBarTitle = document.getElementById("mockup-bar-title");
+      const mockupToggleLabel = document.getElementById("mockup-toggle-label");
+      const mockupSwitchDot = document.getElementById("mockup-switch-dot");
+      const mockupDevHint = document.getElementById("mockup-dev-hint");
+      const step3Title = document.getElementById("step3-title");
+      const step3List = document.getElementById("step3-list");
+      const mockupLoadBtn = document.getElementById("mockup-load-btn");
+      const mockupDim1 = document.getElementById("mockup-dim-1");
+      const mockupDim2 = document.getElementById("mockup-dim-2");
+      const mockupDialogTitle = document.getElementById("mockup-dialog-title");
+      const mockupDialogOk = document.getElementById("mockup-dialog-ok");
+      const step4Title = document.getElementById("step4-title");
+      const step4List = document.getElementById("step4-list");
+      const mockupPinBadge = document.getElementById("mockup-pin-badge");
+      const mockupStep4Note = document.getElementById("mockup-step4-note");
+      const bNameSpans = document.querySelectorAll(".b-name");
+
+      let extDirPath = "c:\\Users\\Murphy\\XT Downloader\\extension";
+
+      const BROWSERS = {
+        chrome: {
+          name: "Google Chrome",
+          url: "chrome://extensions",
+          step2Title: "เปิดสวิตช์ Developer mode (โหมดนักพัฒนาซอฟต์แวร์)",
+          step2: 'มองหาสวิตช์ <strong>Developer mode (โหมดนักพัฒนาซอฟต์แวร์)</strong> ที่บริเวณ <strong>มุมขวาบน</strong> ของหน้าจอ แล้วคลิกเปิดให้เป็นสีน้ำเงิน',
+          barTitle: "Extensions (ส่วนขยาย)",
+          toggleLabel: "Developer mode",
+          showSwitch: true,
+          devHint: "↗ ตำแหน่งสวิตช์อยู่มุมขวาบนของหน้า chrome://extensions",
+          step3Title: 'กดปุ่ม Load unpacked แล้วเลือกโฟลเดอร์ <code>extension</code>',
+          step3Items: [
+            'กดปุ่ม <strong>Load unpacked (โหลดส่วนขยายที่คลายแพ็กแล้ว)</strong> ที่โผล่ขึ้นมา',
+            'ในหน้าต่างเลือกโฟลเดอร์ คลิกที่ช่องพาธด้านบน → กด <code>Ctrl + V</code> วางพาธที่คัดลอกไว้ → กด <strong>Enter</strong>',
+            'กดปุ่ม <strong>Select Folder (เลือกโฟลเดอร์)</strong> เพื่อยืนยัน',
+          ],
+          loadBtn: "Load unpacked",
+          dim1: "Pack extension",
+          dim2: "Update",
+          dialogTitle: "Select the extension directory:",
+          dialogFileSuffix: "",
+          dialogOk: "Select Folder",
+          step4Title: "ปักหมุดไอคอน XT (Pin) และทดสอบใช้งาน",
+          step4Items: [
+            'คลิกไอคอนรูปจิ๊กซอว์ <strong>🧩</strong> มุมขวาบนของเบราว์เซอร์',
+            'กดรูปหมุด <strong>📌</strong> ด้านข้างชื่อ <strong>XT Downloader Extension</strong> เพื่อแสดงไอคอนสีน้ำเงินไว้บนแถบตลอดเวลา',
+            'กลับมากดปุ่ม <strong>🔍 เช็กสถานะการติดตั้งตอนนี้</strong> ด้านบนสุดของหน้านี้เพื่อยืนยันว่าพร้อมใช้งานแล้ว!',
+          ],
+          pinBadge: "📌 ปักหมุด",
+          step4Note: '✓ เมื่อเข้าเว็บวิดีโอ (YouTube, X, FB, Reels, IG, TikTok ฯลฯ) เอาเมาส์ชี้บนวิดีโอจะมีปุ่ม <strong>⬇ ดาวน์โหลดวิดีโอนี้</strong> ขึ้นทันที',
+        },
+        edge: {
+          name: "Microsoft Edge",
+          url: "edge://extensions",
+          step2Title: "เปิดสวิตช์ Developer mode (โหมดนักพัฒนา)",
+          step2: 'มองหาสวิตช์ <strong>Developer mode (โหมดนักพัฒนา)</strong> ที่แถบเมนู <strong>ด้านซ้ายล่าง</strong> ของหน้า edge://extensions แล้วคลิกเปิดให้เป็นสีน้ำเงิน',
+          barTitle: "Extensions (ส่วนขยาย)",
+          toggleLabel: "Developer mode",
+          showSwitch: true,
+          devHint: "↙ ใน Edge สวิตช์ Developer mode อยู่ที่แถบเมนูด้านซ้าย",
+          step3Title: 'กดปุ่ม Load unpacked แล้วเลือกโฟลเดอร์ <code>extension</code>',
+          step3Items: [
+            'กดปุ่ม <strong>Load unpacked (โหลดที่ไม่ได้แพ็ก)</strong> ที่โผล่ขึ้นมาด้านบน',
+            'คลิกที่ช่องพาธด้านบน → กด <code>Ctrl + V</code> วางพาธที่คัดลอกไว้ → กด <strong>Enter</strong>',
+            'กดปุ่ม <strong>Select Folder (เลือกโฟลเดอร์)</strong> เพื่อยืนยัน',
+          ],
+          loadBtn: "Load unpacked",
+          dim1: "Pack extension",
+          dim2: "Update",
+          dialogTitle: "Select the extension directory:",
+          dialogFileSuffix: "",
+          dialogOk: "Select Folder",
+          step4Title: "ปักหมุดไอคอน XT ไว้บนแถบเครื่องมือ Edge",
+          step4Items: [
+            'คลิกไอคอนรูปจิ๊กซอว์ <strong>🧩</strong> มุมขวาบนของ Edge',
+            'กดรูปดวงตา / หมุดด้านข้าง <strong>XT Downloader Extension</strong> เพื่อให้แสดงบนแถบเครื่องมือ',
+            'กลับมากดปุ่ม <strong>🔍 เช็กสถานะการติดตั้งตอนนี้</strong> ด้านบนสุดเพื่อยืนยัน!',
+          ],
+          pinBadge: "👁️ แสดงบนแถบ",
+          step4Note: '✓ พร้อมใช้งานทันที! เอาเมาส์ชี้บนวิดีโอเว็บใดก็ได้เพื่อกดปุ่ม <strong>⬇ ดาวน์โหลดวิดีโอนี้</strong>',
+        },
+        firefox: {
+          name: "Mozilla Firefox",
+          url: "about:debugging#/runtime/this-firefox",
+          step2Title: "คลิกปุ่ม Load Temporary Add-on... (ไม่ต้องเปิด Developer mode)",
+          step2: 'ในหน้า <code>about:debugging#/runtime/this-firefox</code> หัวข้อ <strong>Temporary Extensions</strong> ให้คลิกปุ่ม <strong>Load Temporary Add-on... (โหลดส่วนเสริมชั่วคราว...)</strong> ได้ทันที',
+          barTitle: "This Firefox • Temporary Extensions",
+          toggleLabel: "Load Temporary Add-on...",
+          showSwitch: false,
+          devHint: "🦊 Firefox รุ่นปกติใช้โหลดแบบชั่วคราว (ถ้าต้องการติดตั้งถาวรไม่หายเมื่อปิดเบราว์เซอร์ ให้ใช้ไฟล์ .XPI บน Firefox Developer Edition / Nightly / Waterfox / LibreWolf พร้อมตั้ง xpinstall.signatures.required = false ใน about:config)",
+          step3Title: 'เลือกไฟล์ <code>manifest.json</code> ด้านในโฟลเดอร์ <code>extension</code>',
+          step3Items: [
+            '<strong>สำคัญ:</strong> Firefox ให้เลือกตัวไฟล์ <code>manifest.json</code> (ไม่ใช่เลือกแค่โฟลเดอร์เหมือน Chrome)',
+            'ในหน้าต่างเลือกไฟล์ คลิกช่องพาธด้านบน → กด <code>Ctrl + V</code> วางพาธโฟลเดอร์ → กด <strong>Enter</strong>',
+            'คลิกที่ไฟล์ <code>manifest.json</code> แล้วกดปุ่ม <strong>Open (เปิด)</strong>',
+          ],
+          loadBtn: "Load Temporary Add-on...",
+          dim1: "Inspect",
+          dim2: "Reload",
+          dialogTitle: "Select manifest.json inside extension/:",
+          dialogFileSuffix: "\\manifest.json",
+          dialogOk: "Open",
+          step4Title: "เปิดสิทธิ์เข้าถึงเว็บไซต์ใน about:addons & ปักหมุดไอคอน XT",
+          step4Items: [
+            '<strong>สำคัญสำหรับ Firefox MV3:</strong> พิมพ์ <code>about:addons</code> → คลิก <strong>XT Downloader Extension</strong> → แท็บ <strong>Permissions (สิทธิ์)</strong> → เปิดสวิตช์ <strong>Access your data for all websites</strong> เพื่อให้จับวิดีโอได้ทุกเว็บ',
+            'คลิกไอคอนจิ๊กซอว์ <strong>🧩</strong> มุมขวาบน → กดรูปเฟืองข้าง <strong>XT Downloader Extension</strong> → เลือก <strong>Pin to Toolbar</strong>',
+            'กลับมากดปุ่ม <strong>🔍 เช็กสถานะการติดตั้งตอนนี้</strong> ด้านบนสุดเพื่อยืนยัน!',
+          ],
+          pinBadge: "✓ Permissions ON",
+          step4Note: '🦊 เมื่อเปิดสิทธิ์ใน about:addons แล้ว จะสามารถตรวจจับวิดีโอและกดปุ่ม <strong>⬇ ดาวน์โหลดวิดีโอนี้</strong> บน Firefox ได้เต็มรูปแบบ!',
+        },
+        brave: {
+          name: "Brave Browser",
+          url: "brave://extensions",
+          step2Title: "เปิดสวิตช์ Developer mode",
+          step2: 'มองหาสวิตช์ <strong>Developer mode</strong> ที่บริเวณ <strong>มุมขวาบน</strong> ของหน้า brave://extensions แล้วคลิกเปิดใช้งาน',
+          barTitle: "Extensions",
+          toggleLabel: "Developer mode",
+          showSwitch: true,
+          devHint: "↗ ตำแหน่งสวิตช์อยู่มุมขวาบนของหน้า brave://extensions",
+          step3Title: 'กดปุ่ม Load unpacked แล้วเลือกโฟลเดอร์ <code>extension</code>',
+          step3Items: [
+            'กดปุ่ม <strong>Load unpacked</strong> ที่โผล่ขึ้นมา',
+            'คลิกช่องพาธด้านบน → กด <code>Ctrl + V</code> วางพาธที่คัดลอกไว้ → กด <strong>Enter</strong>',
+            'กดปุ่ม <strong>Select Folder</strong> เพื่อยืนยัน',
+          ],
+          loadBtn: "Load unpacked",
+          dim1: "Pack extension",
+          dim2: "Update",
+          dialogTitle: "Select the extension directory:",
+          dialogFileSuffix: "",
+          dialogOk: "Select Folder",
+          step4Title: "ปักหมุดไอคอน XT (Pin) และทดสอบใช้งาน",
+          step4Items: [
+            'คลิกไอคอนรูปจิ๊กซอว์ <strong>🧩</strong> มุมขวาบนของ Brave',
+            'กดรูปหมุด <strong>📌</strong> ด้านข้าง <strong>XT Downloader Extension</strong>',
+            'กลับมากดปุ่ม <strong>🔍 เช็กสถานะการติดตั้งตอนนี้</strong> ด้านบนสุดเพื่อยืนยัน!',
+          ],
+          pinBadge: "📌 ปักหมุด",
+          step4Note: '✓ พร้อมใช้งานทันที! เอาเมาส์ชี้บนวิดีโอเว็บใดก็ได้เพื่อกดปุ่ม <strong>⬇ ดาวน์โหลดวิดีโอนี้</strong>',
+        },
+      };
+
+      let activeBrowser = "chrome";
+      let pingTimer = null;
+      let pingAnswered = false;
+
+      function applyBrowser(key) {
+        const cfg = BROWSERS[key] || BROWSERS.chrome;
+        activeBrowser = key;
+        browserTabs.forEach((t) => t.classList.toggle("active", t.dataset.browser === key));
+        bNameSpans.forEach((s) => (s.textContent = cfg.name));
+        copyExtUrlBtn.textContent = `📋 คัดลอก ${cfg.url}`;
+        mockupUrlText.textContent = cfg.url;
+        step2Title.textContent = cfg.step2Title;
+        step2Desc.innerHTML = cfg.step2;
+        mockupBarTitle.textContent = cfg.barTitle;
+        mockupToggleLabel.textContent = cfg.toggleLabel;
+        mockupSwitchDot.style.display = cfg.showSwitch ? "inline-block" : "none";
+        mockupDevHint.textContent = cfg.devHint;
+        step3Title.innerHTML = cfg.step3Title;
+        step3List.innerHTML = cfg.step3Items.map((it) => `<li>${it}</li>`).join("");
+        mockupLoadBtn.textContent = cfg.loadBtn;
+        mockupDim1.textContent = cfg.dim1;
+        mockupDim2.textContent = cfg.dim2;
+        mockupDialogTitle.textContent = cfg.dialogTitle;
+        mockupDialogPath.textContent = extDirPath + (cfg.dialogFileSuffix || "");
+        mockupDialogOk.textContent = cfg.dialogOk;
+        step4Title.textContent = cfg.step4Title;
+        step4List.innerHTML = cfg.step4Items.map((it) => `<li>${it}</li>`).join("");
+        mockupPinBadge.textContent = cfg.pinBadge;
+        mockupStep4Note.innerHTML = cfg.step4Note;
+      }
+
+      browserTabs.forEach((tab) => {
+        tab.addEventListener("click", () => applyBrowser(tab.dataset.browser));
+      });
+
+      // Auto-select browser tab from User-Agent
+      const ua = navigator.userAgent || "";
+      if (ua.includes("Firefox/")) applyBrowser("firefox");
+      else if (ua.includes("Edg/")) applyBrowser("edge");
+      else if (navigator.brave) applyBrowser("brave");
+      else applyBrowser("chrome");
+
+      async function copyText(text, btn, doneText) {
+        if (!text) return;
+        const orig = btn.textContent;
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+        }
+        btn.textContent = doneText;
+        setTimeout(() => {
+          btn.textContent = orig;
+        }, 1800);
+      }
+
+      copyExtUrlBtn.addEventListener("click", () => {
+        const url = BROWSERS[activeBrowser].url;
+        copyText(url, copyExtUrlBtn, `✅ คัดลอก ${url} แล้ว!`);
+      });
+
+      copyPathBtn.addEventListener("click", () => {
+        copyText(extPathInput.value, copyPathBtn, "✅ คัดลอกพาธโฟลเดอร์แล้ว!");
+      });
+
+      copyPathBtn2.addEventListener("click", () => {
+        copyText(extPathInput.value, copyPathBtn2, "✅ คัดลอกพาธโฟลเดอร์แล้ว!");
+      });
+
+      openExtDirBtn.addEventListener("click", () => {
+        fetch("/api/ext/open-ext-dir", { method: "POST" }).catch(() => {});
+      });
+
+      // Load real extension folder path from backend
+      fetch("/api/ext/info")
+        .then((r) => r.json())
+        .then((data) => {
+          if (data && data.extension_dir) {
+            extDirPath = data.extension_dir;
+            extPathInput.value = data.extension_dir;
+            const suffix = (BROWSERS[activeBrowser] && BROWSERS[activeBrowser].dialogFileSuffix) || "";
+            mockupDialogPath.textContent = extDirPath + suffix;
+          }
+        })
+        .catch(() => {
+          extPathInput.value = "ไม่สามารถเชื่อมต่อ localhost:8000 ได้";
+        });
+
+      function detectPageBrowser() {
+        const u = navigator.userAgent || "";
+        if (u.includes("Firefox/")) return "firefox";
+        if (u.includes("Edg/")) return "edge";
+        if (u.includes("Chrome/")) return "chrome";
+        return "other";
+      }
+
+      // Real-time extension check
+      function setStatusUI(state, version = "", viaHeartbeatOnly = false) {
+        liveCard.classList.remove("installed", "missing");
+        if (state === "installed") {
+          liveCard.classList.add("installed");
+          statusTitle.textContent = `✅ ติดตั้ง XT Downloader Extension (v${version || "1.1.0"}) สำเร็จแล้ว!`;
+          statusSub.textContent = viaHeartbeatOnly
+            ? "ตรวจพบส่วนขยายเชื่อมต่อกับเซิร์ฟเวอร์แล้ว! แนะนำเปิดแท็บ 'การกำหนดสิทธิ์และข้อมูล' ใน about:addons เพื่ออนุญาตให้จับวิดีโอบนทุกเว็บ"
+            : "ส่วนขยายพร้อมใช้งานบนเบราว์เซอร์นี้แล้ว คุณสามารถกลับไปหน้าแรกหรือเข้าเว็บวิดีโอเพื่อลองโหลดได้เลย";
+        } else if (state === "missing") {
+          liveCard.classList.add("missing");
+          const isFirefox = detectPageBrowser() === "firefox";
+          statusTitle.textContent = "⚠️ ยังไม่พบ XT Downloader Extension บนเบราว์เซอร์นี้";
+          statusSub.textContent = isFirefox
+            ? "🦊 ให้ติดตั้งไฟล์ .XPI รุ่นใหม่ (v1.1.0) แล้วคลิกแท็บ 'การกำหนดสิทธิ์และข้อมูล' ใน about:addons เพื่อเปิดสิทธิ์เข้าถึงเว็บไซต์ จากนั้นกดเช็กอีกครั้ง"
+            : "ทำตามขั้นตอนด้านล่างให้ครบ 4 ข้อ แล้วกลับมากดปุ่มเช็กสถานะด้านขวา (หรือสลับกลับมาหน้านี้ ระบบเช็กให้อัตโนมัติ)";
+        } else {
+          statusTitle.textContent = "กำลังตรวจสอบสถานะ XT Downloader Extension...";
+          statusSub.textContent = "กำลังส่งสัญญาณเช็กส่วนขยายในเบราว์เซอร์นี้";
+        }
+      }
+
+      function checkInstall(forceFresh = false) {
+        if (forceFresh) {
+          setStatusUI("checking");
+          if (document.documentElement?.dataset?.xtExtensionInstalled) {
+            delete document.documentElement.dataset.xtExtensionInstalled;
+          }
+        }
+        if (pingTimer) clearTimeout(pingTimer);
+        pingAnswered = false;
+        const existingVer = !forceFresh && document.documentElement?.dataset?.xtExtensionInstalled;
+        if (existingVer) {
+          setStatusUI("installed", existingVer, false);
+        }
+        window.postMessage({ type: "XT_EXT_PING" }, "*");
+        document.dispatchEvent(new CustomEvent("xt-ext-ping"));
+        pingTimer = setTimeout(async () => {
+          if (pingAnswered) return;
+          const ver = document.documentElement?.dataset?.xtExtensionInstalled;
+          if (ver) {
+            setStatusUI("installed", ver, false);
+            return;
+          }
+          try {
+            const res = await fetch("/api/ext/status");
+            const st = await res.json();
+            const pageBrowser = detectPageBrowser();
+            if (st && st.connected && (!st.browser || st.browser === pageBrowser)) {
+              setStatusUI("installed", st.version || "1.3.2", true);
+              return;
+            }
+          } catch {}
+          setStatusUI("missing");
+        }, 600);
+      }
+
+      function onPong(ver) {
+        pingAnswered = true;
+        if (pingTimer) clearTimeout(pingTimer);
+        setStatusUI("installed", ver || "1.1.0", false);
+      }
+
+      window.addEventListener("message", (event) => {
+        if (event.origin !== location.origin || !event.data) return;
+        if (event.data.type === "XT_EXT_PONG") {
+          onPong(event.data.version);
+        }
+      });
+
+      document.addEventListener("xt-ext-pong", (event) => {
+        const ver = typeof event.detail === "string" ? event.detail : document.documentElement?.dataset?.xtExtensionInstalled;
+        onPong(ver);
+      });
+
+      checkNowBtn.addEventListener("click", () => checkInstall(true));
+      window.addEventListener("focus", () => checkInstall(false));
+      checkInstall(false);
+    })();
+  </script>
+  <script src="/static/pikachu-theme.js?v=4.8"></script>
+</body>
+</html>

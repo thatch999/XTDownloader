@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XT Downloader — YouTube &amp; X • AI Stem Separator • VDO to MP3 • Audio Editor</title>
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=4.3" />
+  <link rel="apple-touch-icon" href="/static/logo.png?v=4.3" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css?v=4.9" />
+  <link rel="stylesheet" href="/static/pikachu-theme.css?v=4.9" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Compact Single-Row Header -->
+    <header class="header">
+      <div class="brand">
+        <img class="brand-logo" src="/static/logo.png?v=4.3" alt="XT Downloader Logo" />
+        <div class="brand-text">
+          <h1>XT Downloader</h1>
+          <p class="subtitle">ดาวน์โหลดสื่อความเร็วสูงและเครื่องมือจัดการเสียง / วิดีโอครบวงจร</p>
+        </div>
+      </div>
+      <div class="platform-badges">
+        <span id="device-badge" class="badge badge-gpu hidden">GPU Ready</span>
+        <button id="addon-center-btn" class="badge badge-clean" type="button" title="จัดการส่วนเสริม (FFmpeg / AI พากย์ไทย / Demucs) และเช็กอัปเดตจาก GitHub">
+          🧩 ส่วนเสริม &amp; อัปเดต
+        </button>
+        <button id="pika-theme-btn" class="badge badge-pika-toggle" type="button" title="สลับธีมปิกาจู (ดำ-เหลือง-ฟ้า)">
+          ⚡ ปิกาจู: เปิดอยู่
+        </button>
+        <button id="temp-clean-btn" class="badge badge-clean" type="button" title="คลิกเพื่อล้างไฟล์ชั่วคราวทั้งหมดใน temp_downloads">
+          🧹 ล้างแคช (0.0 MB)
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Navigation Tabs -->
+    <nav class="main-nav main-nav-5" role="tablist" aria-label="เมนูหลัก">
+      <button class="nav-tab active" type="button" role="tab" aria-selected="true" data-tab="downloader">
+        ⬇ ดาวน์โหลดสื่อ
+      </button>
+      <button class="nav-tab" type="button" role="tab" aria-selected="false" data-tab="stems">
+        🎵 ถอดเสียง AI
+      </button>
+      <button class="nav-tab" type="button" role="tab" aria-selected="false" data-tab="converter">
+        🎬 VDO เป็น MP3
+      </button>
+      <button class="nav-tab" type="button" role="tab" aria-selected="false" data-tab="editor">
+        ✂️ ตัดต่อเสียง
+      </button>
+      <button class="nav-tab" type="button" role="tab" aria-selected="false" data-tab="dubber">
+        🎙️ พากย์ไทย AI
+      </button>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main-content">
+
+      <!-- ================================================================ -->
+      <!-- TAB 1: Multi-Platform Media Downloader (YT / X / FB / IG / TikTok) -->
+      <!-- ================================================================ -->
+      <div id="tab-downloader" class="tab-panel">
+        <!-- Zone 1: URL Downloader Card (3 Distinct Layers) -->
+        <section class="card input-card">
+          <div class="card-top-bar">
+            <label for="url-input" class="card-heading">ดาวน์โหลดวิดีโอ / เสียงจากลิงก์</label>
+            <div class="cookies-inline">
+              <input id="cookies-file-input" type="file" accept=".txt" hidden />
+              <button id="cookies-upload-btn" class="cookie-pill-btn" type="button" title="อัปโหลด cookies.txt (Netscape format) สำหรับคลิป IG / FB ที่ต้องล็อกอิน">
+                🍪 แนบ cookies.txt
+              </button>
+              <button id="cookies-clear-btn" class="text-btn hidden" type="button" style="color: #f87171;">ล้าง</button>
+            </div>
+          </div>
+
+          <div class="input-row">
+            <div class="input-wrapper">
+              <input
+                id="url-input"
+                type="url"
+                placeholder="วางลิงก์ YouTube, X, Facebook / Reels, Instagram, TikTok..."
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button id="clear-btn" class="icon-btn hidden" type="button" title="ล้างข้อความ" aria-label="ล้างข้อความ">
+                ✕
+              </button>
+            </div>
+            <button id="paste-btn" class="btn btn-secondary" type="button" title="วางลิงก์จากคลิปบอร์ด">
+              วางลิงก์
+            </button>
+            <button id="analyze-btn" class="btn btn-primary" type="button">
+              <span class="btn-label">ตรวจสอบลิงก์</span>
+              <span class="spinner hidden" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <div class="social-chips-row">
+            <span class="social-chip"><span class="p-dot dot-yt"></span>YouTube / Shorts</span>
+            <span class="social-chip"><span class="p-dot dot-x"></span>X / Twitter</span>
+            <span class="social-chip"><span class="p-dot dot-fb"></span>Facebook &amp; Reels</span>
+            <span class="social-chip"><span class="p-dot dot-ig"></span>Instagram Reels</span>
+            <span class="social-chip"><span class="p-dot dot-tt"></span>TikTok (ไร้ลายน้ำ)</span>
+          </div>
+
+          <div id="alert-box" class="alert hidden" role="alert"></div>
+        </section>
+
+        <section id="preview-card" class="card preview-card hidden">
+          <div class="preview-grid">
+            <div class="thumb-wrap">
+              <img id="media-thumb" src="" alt="ภาพปกวิดีโอ" />
+              <span id="media-duration" class="duration-pill">--:--</span>
+              <span id="media-platform" class="platform-pill">YouTube</span>
+            </div>
+
+            <div class="media-details">
+              <h2 id="media-title" class="media-title">ชื่อวิดีโอ</h2>
+              <p id="media-uploader" class="media-uploader">ผู้สร้าง</p>
+
+              <div class="control-group">
+                <span class="control-label">รูปแบบไฟล์</span>
+                <div class="mode-tabs" role="tablist" aria-label="เลือกรูปแบบไฟล์">
+                  <button id="mode-mp4" class="mode-tab active" type="button" role="tab" aria-selected="true">
+                    วิดีโอ (MP4)
+                  </button>
+                  <button id="mode-mp3" class="mode-tab" type="button" role="tab" aria-selected="false">
+                    เสียงอย่างเดียว (MP3)
+                  </button>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <label for="quality-select" id="quality-label" class="control-label">คุณภาพวิดีโอ (MP4)</label>
+                <select id="quality-select" class="quality-select"></select>
+              </div>
+
+              <div class="action-row">
+                <button id="download-btn" class="btn btn-primary btn-lg" type="button">
+                  <span class="btn-label">ดาวน์โหลดลงเครื่อง</span>
+                  <span class="spinner hidden" aria-hidden="true"></span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="progress-section" class="progress-section hidden">
+            <div class="progress-header">
+              <span id="progress-message" class="progress-message">กำลังเตรียมการดาวน์โหลด...</span>
+              <span id="progress-percent" class="progress-percent">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <div class="progress-meta">
+              <span id="progress-speed"></span>
+              <span id="progress-eta"></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Zone 2: XT Downloader Extension Queue, Live Install Check & Path Bar -->
+        <section id="idm-queue-card" class="card">
+          <div class="card-top-bar">
+            <div class="idm-title-group">
+              <h3 class="card-heading">⚡ คิวการดาวน์โหลด (XT Downloader Extension)</h3>
+              <span id="idm-count-badge" class="badge">0 งาน</span>
+            </div>
+            <div class="ext-top-actions">
+              <span id="ext-install-badge" class="ext-status-pill checking">● กำลังเช็ก...</span>
+              <button id="ext-check-btn" class="btn btn-secondary btn-xs" type="button" title="ตรวจสอบว่าติดตั้ง XT Downloader Extension บนเบราว์เซอร์นี้แล้วหรือยัง">
+                🔍 เช็กสถานะ
+              </button>
+              <button id="idm-clear-btn" class="text-btn" type="button">ล้างงานที่เสร็จแล้ว</button>
+            </div>
+          </div>
+
+          <div id="ext-install-banner" class="ext-install-banner hidden">
+            <div class="ext-banner-info">
+              <div class="ext-banner-title">ยังไม่ได้ติดตั้ง XT Downloader Extension บนเบราว์เซอร์นี้</div>
+              <div class="ext-banner-sub">แนบไฟล์ส่วนขยายไว้ให้พร้อมแล้ว — ติดตั้งครั้งเดียวเพื่อจับวิดีโอทุกหน้าเว็บและโหลดเร็ว 8 เธรด</div>
+            </div>
+            <div class="ext-banner-actions">
+              <button id="ext-open-wizard-btn" class="btn btn-primary btn-sm" type="button">
+                🧩 ติดตั้ง XT Downloader Extension
+              </button>
+              <a href="/extension-guide" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">
+                📖 คู่มือติดตั้งด้วยตนเอง ↗
+              </a>
+            </div>
+          </div>
+
+          <div class="idm-path-bar">
+            <div class="idm-path-info">
+              <span class="idm-path-lbl">โฟลเดอร์เซฟไฟล์:</span>
+              <span id="idm-dir-label" class="idm-path-val">Downloads\XT Downloader</span>
+            </div>
+            <div class="idm-path-actions">
+              <button id="idm-pick-dir-btn" class="btn btn-secondary btn-sm" type="button">📂 เปลี่ยนโฟลเดอร์</button>
+              <button id="idm-open-dir-btn" class="btn btn-secondary btn-sm" type="button">📁 เปิดโฟลเดอร์</button>
+              <button id="ext-reopen-wizard-btn" class="btn btn-secondary btn-sm hidden" type="button" title="เปิดตัวช่วยติดตั้ง / โหลดไฟล์ Extension (.ZIP)">
+                🧩 ตัวช่วยติดตั้ง
+              </button>
+            </div>
+          </div>
+
+          <div id="idm-queue-empty" class="idm-empty-hint">
+            <div class="idm-empty-main">ยังไม่มีงานดาวน์โหลดจาก XT Downloader Extension (รองรับโหลดเร็ว 8 เธรด + สตรีม M3U8)</div>
+            <div class="ext-empty-links">
+              <span>ต้องการดูขั้นตอนหรือดาวน์โหลดไฟล์ส่วนขยาย?</span>
+              <button id="ext-empty-wizard-link" class="text-btn ext-link-blue" type="button">เปิดตัวช่วยติดตั้ง</button>
+              <span>•</span>
+              <a href="/extension-guide" target="_blank" rel="noopener" class="text-btn ext-link-blue">เปิดคู่มือติดตั้งด้วยตนเอง (หน้าเต็ม) ↗</a>
+            </div>
+          </div>
+          <ul id="idm-queue-list" class="idm-queue-list hidden"></ul>
+        </section>
+
+        <section id="history-card" class="card history-card hidden">
+          <div class="history-header">
+            <h3>ประวัติการดาวน์โหลดล่าสุด</h3>
+            <button id="clear-history-btn" class="text-btn" type="button">ล้างประวัติ</button>
+          </div>
+          <ul id="history-list" class="history-list"></ul>
+        </section>
+      </div>
+
+      <!-- ================================================================ -->
+      <!-- TAB 2: AI Stem Separation (Demucs v4)                            -->
+      <!-- ================================================================ -->
+      <div id="tab-stems" class="tab-panel hidden">
+        <section class="card">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">ถอดเสียงเพลงด้วย AI (Demucs v4)</h2>
+              <p class="section-desc">แยกเสียงร้อง กลอง เบส กีตาร์ เปียโน และเครื่องดนตรีอื่นๆ แบบเนียนๆ บนเครื่องของคุณ</p>
+            </div>
+          </div>
+
+          <!-- Dropzone -->
+          <div id="stem-dropzone" class="dropzone" tabindex="0" role="button" aria-label="เลือกหรือลากวางไฟล์เพลง">
+            <input
+              id="stem-file-input"
+              type="file"
+              accept=".mp3,.wav,.flac,.m4a,.ogg,.aac,.wma,.mp4,.mkv,.mov,.webm"
+              hidden
+            />
+            <div class="dropzone-icon" aria-hidden="true">🎵</div>
+            <div class="dropzone-title">ลากไฟล์เพลงมาวางที่นี่ หรือคลิกเพื่อเลือกไฟล์</div>
+            <div class="dropzone-sub">รองรับ MP3, WAV, FLAC, M4A, OGG, AAC และวิดีโอ MP4</div>
+            <div id="stem-file-info" class="file-chip hidden"></div>
+          </div>
+
+          <!-- Options -->
+          <div class="options-grid">
+            <div class="control-group">
+              <label for="stem-model-select" class="control-label">โหมดการแยกเสียง (AI Model)</label>
+              <select id="stem-model-select" class="quality-select">
+                <option value="htdemucs_6s" selected>แยก 6 แทร็ก (เสียงร้อง, กลอง, เบส, กีตาร์, เปียโน, อื่นๆ) — แนะนำ</option>
+                <option value="htdemucs_ft">แยก 4 แทร็กคุณภาพสูงสุด (เสียงร้อง, กลอง, เบส, อื่นๆ)</option>
+                <option value="2stems">แยกเฉพาะเสียงร้อง / คาราโอเกะ (2 แทร็ก)</option>
+              </select>
+            </div>
+
+            <div class="control-group">
+              <label for="stem-format-select" class="control-label">รูปแบบไฟล์ผลลัพธ์</label>
+              <select id="stem-format-select" class="quality-select">
+                <option value="wav" selected>WAV (คุณภาพสูงสุด Lossless)</option>
+                <option value="mp3">MP3 (320 kbps — ไฟล์เล็กกว่า)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="action-row" style="margin-top: 18px;">
+            <button id="stem-start-btn" class="btn btn-primary btn-lg" type="button" disabled>
+              <span class="btn-label">เริ่มถอดเสียงเพลง</span>
+              <span class="spinner hidden" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <div id="stem-alert" class="alert hidden" role="alert"></div>
+
+          <!-- Progress -->
+          <div id="stem-progress-section" class="progress-section hidden">
+            <div class="progress-header">
+              <span id="stem-progress-message" class="progress-message">กำลังประมวลผล...</span>
+              <span id="stem-progress-percent" class="progress-percent">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="stem-progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Results Card -->
+        <section id="stem-results-card" class="card hidden">
+          <div class="results-header">
+            <div>
+              <h3 class="section-title">ผลลัพธ์แทร็กเสียงที่แยกเสร็จแล้ว</h3>
+              <p id="stem-results-sub" class="section-desc">กดฟังตัวอย่างหรือเลือกดาวน์โหลดทีละแทร็กได้ทันที</p>
+            </div>
+            <a id="stem-zip-btn" class="btn btn-primary" href="#" download>
+              ดาวน์โหลดทั้งหมด (.ZIP)
+            </a>
+          </div>
+          <div id="stem-list" class="stem-list"></div>
+        </section>
+      </div>
+
+      <!-- ================================================================ -->
+      <!-- TAB 3: Video to MP3 Converter                                    -->
+      <!-- ================================================================ -->
+      <div id="tab-converter" class="tab-panel hidden">
+        <section class="card">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">แปลงไฟล์ VDO เป็น MP3</h2>
+              <p class="section-desc">ดึงเสียงจากไฟล์วิดีโอในเครื่องเป็นไฟล์ MP3 คุณภาพสูงด้วย FFmpeg ไม่จำกัดขนาดไฟล์</p>
+            </div>
+          </div>
+
+          <!-- Dropzone -->
+          <div id="conv-dropzone" class="dropzone" tabindex="0" role="button" aria-label="เลือกหรือลากวางไฟล์วิดีโอ">
+            <input
+              id="conv-file-input"
+              type="file"
+              accept=".mp4,.mkv,.mov,.avi,.webm,.flv,.wmv,.m4v,.ts,.3gp"
+              hidden
+            />
+            <div class="dropzone-icon" aria-hidden="true">🎬</div>
+            <div class="dropzone-title">ลากไฟล์วิดีโอมาวางที่นี่ หรือคลิกเพื่อเลือกไฟล์</div>
+            <div class="dropzone-sub">รองรับ MP4, MKV, MOV, AVI, WEBM, FLV, WMV, M4V</div>
+            <div id="conv-file-info" class="file-chip hidden"></div>
+          </div>
+
+          <!-- Bitrate Selector -->
+          <div class="control-group" style="margin-top: 18px;">
+            <label for="conv-bitrate-select" class="control-label">คุณภาพเสียง MP3 (Bitrate)</label>
+            <select id="conv-bitrate-select" class="quality-select">
+              <option value="320" selected>320 kbps (สูงสุด)</option>
+              <option value="256">256 kbps (สูง)</option>
+              <option value="192">192 kbps (มาตรฐาน)</option>
+              <option value="128">128 kbps (ไฟล์เล็ก)</option>
+            </select>
+          </div>
+
+          <div class="action-row" style="margin-top: 18px;">
+            <button id="conv-start-btn" class="btn btn-primary btn-lg" type="button" disabled>
+              <span class="btn-label">แปลงเป็น MP3</span>
+              <span class="spinner hidden" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <div id="conv-alert" class="alert hidden" role="alert"></div>
+
+          <!-- Progress -->
+          <div id="conv-progress-section" class="progress-section hidden">
+            <div class="progress-header">
+              <span id="conv-progress-message" class="progress-message">กำลังแปลงไฟล์...</span>
+              <span id="conv-progress-percent" class="progress-percent">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="conv-progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Result Preview & Download -->
+          <div id="conv-result-box" class="conv-result hidden">
+            <div class="conv-result-info">
+              <span id="conv-result-name" class="conv-result-name">output.mp3</span>
+              <audio id="conv-audio-preview" class="audio-player" controls></audio>
+            </div>
+            <button id="conv-download-btn" class="btn btn-primary btn-lg" type="button">
+              ดาวน์โหลดไฟล์ MP3 ลงเครื่อง
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <!-- ================================================================ -->
+      <!-- TAB 4: Audio Editor                                              -->
+      <!-- ================================================================ -->
+      <div id="tab-editor" class="tab-panel hidden">
+        <section class="card">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">ระบบตัดต่อเสียง (Audio Editor)</h2>
+              <p class="section-desc">ลากเลือกช่วงบนคลื่นเสียงเพื่อตัด เก็บ หรือลบท่อนที่ไม่ต้องการ พร้อม Fade, ปรับความดัง, ความเร็ว และต่อไฟล์เสียง</p>
+            </div>
+          </div>
+
+          <!-- Upload Dropzone -->
+          <div id="ed-dropzone" class="dropzone" tabindex="0" role="button" aria-label="เลือกหรือลากวางไฟล์เสียงเพื่อตัดต่อ">
+            <input
+              id="ed-file-input"
+              type="file"
+              accept=".mp3,.wav,.flac,.m4a,.ogg,.aac,.wma,.mp4,.mkv,.mov,.webm"
+              hidden
+            />
+            <div class="dropzone-icon" aria-hidden="true">✂️</div>
+            <div class="dropzone-title">ลากไฟล์เสียงมาวางที่นี่ หรือคลิกเพื่อเลือกไฟล์</div>
+            <div class="dropzone-sub">รองรับ MP3, WAV, FLAC, M4A, OGG, AAC และวิดีโอ MP4</div>
+            <div id="ed-file-info" class="file-chip hidden"></div>
+          </div>
+
+          <div id="ed-alert" class="alert hidden" role="alert"></div>
+        </section>
+
+        <!-- Waveform & Editing Workspace (shown once audio is loaded) -->
+        <section id="ed-workspace" class="card hidden">
+          <!-- Waveform Header & Zoom -->
+          <div class="waveform-toolbar">
+            <div class="transport-group">
+              <button id="ed-play-btn" class="btn btn-primary btn-sm" type="button">▶ เล่น</button>
+              <button id="ed-play-sel-btn" class="btn btn-secondary btn-sm" type="button">▶ เล่นช่วงที่เลือก</button>
+              <button id="ed-reset-sel-btn" class="btn btn-secondary btn-sm" type="button">เลือกทั้งหมด</button>
+            </div>
+            <div class="zoom-group">
+              <span class="zoom-label">ซูม: <strong id="ed-zoom-val">1x</strong></span>
+              <button id="ed-zoom-out" class="btn btn-secondary btn-sm" type="button" title="ซูมออก">−</button>
+              <button id="ed-zoom-in" class="btn btn-secondary btn-sm" type="button" title="ซูมเข้า">+</button>
+            </div>
+          </div>
+
+          <!-- Compact Single-Row Quick Tool Bar docked right above Waveform -->
+          <div class="editor-tool-palette">
+            <button id="ed-tool-select" class="tool-btn active" type="button" title="คลิกค้างลากคลุมเลือกช่วงเสียง (คีย์ลัด V)">
+              <span>🖱️ คลุมลาก</span><kbd>V</kbd>
+            </button>
+            <button id="ed-tool-scissors" class="tool-btn" type="button" title="คลิกบนคลื่นเสียงเพื่อใช้กรรไกรตัดแบ่งท่อน (คีย์ลัด C)">
+              <span>✂️ กรรไกร</span><kbd>C</kbd>
+            </button>
+            <span class="tool-divider" aria-hidden="true"></span>
+            <button id="ed-act-trim" class="tool-btn" type="button" title="เก็บเฉพาะช่วงที่คลุมไว้ ตัดหัว-ท้ายทิ้ง (คีย์ลัด T)">
+              <span>🎯 เก็บช่วง</span>
+            </button>
+            <button id="ed-act-delete" class="tool-btn tool-btn-danger" type="button" title="ลบท่อนที่คลุมออกแล้วเชื่อมเสียงอัตโนมัติ (คีย์ลัด Delete)">
+              <span>🗑️ ลบช่วง</span>
+            </button>
+            <button id="ed-act-mute" class="tool-btn" type="button" title="ปิดเสียงเฉพาะช่วงที่คลุมโดยไม่เสียจังหวะ (คีย์ลัด M)">
+              <span>🔇 ปิดเสียง</span>
+            </button>
+            <button id="ed-act-split" class="tool-btn" type="button" title="ตัดแบ่งท่อนที่ตำแหน่งเส้น Playhead (คีย์ลัด S)">
+              <span>🔪 แบ่งตรงเส้น</span>
+            </button>
+            <span class="tool-divider" aria-hidden="true"></span>
+            <button id="ed-act-undo" class="tool-btn" type="button" disabled title="ย้อนกลับ (Ctrl+Z)">
+              <span>↩️ ย้อน</span>
+            </button>
+            <button id="ed-act-redo" class="tool-btn" type="button" disabled title="ทำซ้ำ (Ctrl+Y)">
+              <span>↪️ ทำซ้ำ</span>
+            </button>
+            <button id="ed-act-reset" class="tool-btn" type="button" disabled title="คืนค่ากลับเป็นไฟล์ต้นฉบับ">
+              <span>🔄 เดิม</span>
+            </button>
+          </div>
+
+          <!-- Scrollable Waveform Canvas -->
+          <div id="ed-waveform-scroll" class="waveform-scroll">
+            <canvas id="ed-waveform-canvas" class="waveform-canvas" height="184"></canvas>
+          </div>
+
+          <div id="ed-tool-hint" class="tool-hint">
+            💡 <strong>โหมดคลุมลาก (V):</strong> คลิกค้างแล้วลากคลุมบนคลื่นเสียงเพื่อเลือกช่วง • ดับเบิลคลิกในท่อนที่แบ่งไว้เพื่อคลุมทั้งท่อน • กด <kbd>Space</kbd> เล่น/หยุด
+          </div>
+
+          <!-- Time Readout & Manual Inputs -->
+          <div class="time-bar">
+            <div class="time-readout">
+              <span>ตำแหน่ง: <strong id="ed-cur-time">00:00.00</strong> / <span id="ed-total-time">00:00.00</span></span>
+              <span>ช่วงที่เลือก: <strong id="ed-sel-dur">00:00.00</strong></span>
+            </div>
+            <div class="time-inputs">
+              <label class="time-field">
+                <span>จุดเริ่ม (วินาที)</span>
+                <input id="ed-start-input" type="number" min="0" step="0.1" value="0" />
+              </label>
+              <label class="time-field">
+                <span>จุดจบ (วินาที)</span>
+                <input id="ed-end-input" type="number" min="0" step="0.1" value="0" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Sliders Grid -->
+          <div class="editor-sliders-grid">
+            <div class="slider-card">
+              <div class="slider-head">
+                <label for="ed-fade-in">Fade In (ค่อยๆ ดัง)</label>
+                <span id="ed-fade-in-val" class="slider-val">0.0 วินาที</span>
+              </div>
+              <input id="ed-fade-in" type="range" min="0" max="15" step="0.5" value="0" />
+            </div>
+
+            <div class="slider-card">
+              <div class="slider-head">
+                <label for="ed-fade-out">Fade Out (ค่อยๆ เบา)</label>
+                <span id="ed-fade-out-val" class="slider-val">0.0 วินาที</span>
+              </div>
+              <input id="ed-fade-out" type="range" min="0" max="15" step="0.5" value="0" />
+            </div>
+
+            <div class="slider-card">
+              <div class="slider-head">
+                <label for="ed-volume">ความดังเสียง (Volume)</label>
+                <span id="ed-volume-val" class="slider-val">100%</span>
+              </div>
+              <input id="ed-volume" type="range" min="10" max="200" step="5" value="100" />
+              <label class="checkbox-row">
+                <input id="ed-normalize" type="checkbox" />
+                <span>Auto Normalize (ปรับความดังให้สมดุลอัตโนมัติ)</span>
+              </label>
+            </div>
+
+            <div class="slider-card">
+              <div class="slider-head">
+                <label for="ed-speed">ความเร็วเสียง (Speed)</label>
+                <span id="ed-speed-val" class="slider-val">1.00x</span>
+              </div>
+              <input id="ed-speed" type="range" min="0.5" max="2.0" step="0.05" value="1.0" />
+            </div>
+          </div>
+
+          <!-- Merge / Append Extra Audio Files -->
+          <div class="merge-section">
+            <div class="merge-head">
+              <div>
+                <span class="control-label" style="color: var(--text-primary); font-weight: 600;">ต่อไฟล์เสียงเพิ่ม (ไม่บังคับ)</span>
+                <p class="section-desc" style="font-size: 0.8rem;">เพิ่มไฟล์เสียงอื่นมาต่อท้ายไฟล์หลัก และปรับ Crossfade ระหว่างรอยต่อได้</p>
+              </div>
+              <input id="ed-extra-input" type="file" multiple accept=".mp3,.wav,.flac,.m4a,.ogg,.aac,.wma,.mp4,.mkv,.mov,.webm" hidden />
+              <button id="ed-add-extra-btn" class="btn btn-secondary btn-sm" type="button">+ เพิ่มไฟล์ต่อท้าย</button>
+            </div>
+            <ul id="ed-extra-list" class="extra-list hidden"></ul>
+            <div class="slider-card" style="margin-top: 10px;">
+              <div class="slider-head">
+                <label for="ed-crossfade">Crossfade รอยต่อ (ใช้เมื่อ Cut Out หรือต่อไฟล์)</label>
+                <span id="ed-crossfade-val" class="slider-val">0.0 วินาที</span>
+              </div>
+              <input id="ed-crossfade" type="range" min="0" max="5" step="0.5" value="0" />
+            </div>
+          </div>
+
+          <!-- Export Settings -->
+          <div class="export-grid">
+            <div class="control-group">
+              <label for="ed-output-name" class="control-label">ชื่อไฟล์ส่งออก</label>
+              <input id="ed-output-name" class="text-input" type="text" placeholder="my_audio_edited" />
+            </div>
+
+            <div class="control-group">
+              <label for="ed-format-select" class="control-label">รูปแบบไฟล์</label>
+              <select id="ed-format-select" class="quality-select">
+                <option value="mp3" selected>MP3</option>
+                <option value="wav">WAV (Lossless)</option>
+              </select>
+            </div>
+
+            <div id="ed-bitrate-group" class="control-group">
+              <label for="ed-bitrate-select" class="control-label">คุณภาพ MP3</label>
+              <select id="ed-bitrate-select" class="quality-select">
+                <option value="320" selected>320 kbps (สูงสุด)</option>
+                <option value="256">256 kbps (สูง)</option>
+                <option value="192">192 kbps (มาตรฐาน)</option>
+                <option value="128">128 kbps (ไฟล์เล็ก)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="action-row" style="margin-top: 18px;">
+            <button id="ed-export-btn" class="btn btn-primary btn-lg" type="button">
+              <span class="btn-label">ประมวลผลและส่งออกไฟล์</span>
+              <span class="spinner hidden" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <!-- Progress -->
+          <div id="ed-progress-section" class="progress-section hidden">
+            <div class="progress-header">
+              <span id="ed-progress-message" class="progress-message">กำลังประมวลผล...</span>
+              <span id="ed-progress-percent" class="progress-percent">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="ed-progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Export Result -->
+          <div id="ed-result-box" class="conv-result hidden">
+            <div class="conv-result-info">
+              <span id="ed-result-name" class="conv-result-name">edited.mp3</span>
+              <audio id="ed-audio-preview" class="audio-player" controls></audio>
+            </div>
+            <button id="ed-download-btn" class="btn btn-primary btn-lg" type="button">
+              ดาวน์โหลดไฟล์ที่ตัดต่อแล้วลงเครื่อง
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <!-- ================================================================ -->
+      <!-- TAB 5: AI Movie Thai Dubbing & Subtitle Studio                   -->
+      <!-- ================================================================ -->
+      <div id="tab-dubber" class="tab-panel hidden">
+        <!-- Saved Projects Card -->
+        <section id="dub-saved-card" class="card hidden">
+          <div class="history-header">
+            <div>
+              <h3 style="font-size: 1rem; font-weight: 700;">💾 โปรเจกต์ที่บันทึกไว้ (โหลดทำต่อได้ทันที ไม่ต้องถอดเสียงใหม่)</h3>
+              <p class="section-desc" style="font-size: 0.8rem;">เก็บแยกถาวรนอก temp_downloads ไม่ถูกลบเวลาล้างไฟล์ชั่วคราว และไม่ก๊อปปี้ไฟล์หนัง 6GB ซ้ำ</p>
+            </div>
+            <button id="dub-refresh-saves-btn" class="text-btn" type="button">🔄 รีเฟรช</button>
+          </div>
+          <ul id="dub-saved-list" class="saved-projects-list"></ul>
+        </section>
+
+        <!-- Step 1: Upload Movie & Transcribe/Translate -->
+        <section class="card">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">พากย์ไทย &amp; ซับไทย AI (สำหรับหนังไม่มีซับ)</h2>
+              <p class="section-desc">อัปโหลดหนังญี่ปุ่น/อังกฤษ/เกาหลี/จีน → ถอดเสียงแปลไทย → ลากจัดตำแหน่งซับ &amp; เปลี่ยนฟอนต์ → สร้างไฟล์ Dual Audio (เปิด-ปิดพากย์ไทยและซับไทยได้)</p>
+            </div>
+          </div>
+
+          <div id="dub-dropzone" class="dropzone" tabindex="0" role="button" aria-label="เลือกหรือลากวางไฟล์หนัง">
+            <input
+              id="dub-file-input"
+              type="file"
+              accept=".mp4,.mkv,.mov,.avi,.webm,.flv,.wmv,.m4v"
+              hidden
+            />
+            <div class="dropzone-icon" aria-hidden="true">🎞️</div>
+            <div class="dropzone-title">ลากไฟล์หนังมาวางที่นี่ หรือคลิกเพื่อเลือกไฟล์</div>
+            <div class="dropzone-sub">รองรับ MP4, MKV, MOV, AVI, WEBM, M4V (ไม่ต้องมีซับมาก่อน)</div>
+            <div id="dub-file-info" class="file-chip hidden"></div>
+          </div>
+
+          <div class="local-pick-row">
+            <button id="dub-pick-local-btn" class="btn btn-secondary btn-sm" type="button">
+              📂 เลือกไฟล์หนังจากเครื่องโดยตรง (0 วินาที • แนะนำสำหรับไฟล์ใหญ่ 2GB–20GB+)
+            </button>
+          </div>
+
+          <!-- Auto-detect saved project banner -->
+          <div id="dub-match-banner" class="match-banner hidden">
+            <span id="dub-match-text">พบเซฟของเรื่องนี้แล้ว!</span>
+            <button id="dub-match-load-btn" class="btn btn-primary btn-sm" type="button">⚡ โหลดเซฟเดิมทันที</button>
+          </div>
+
+          <div class="options-grid">
+            <div class="control-group">
+              <label for="dub-lang-select" class="control-label">ภาษาต้นฉบับของหนัง</label>
+              <select id="dub-lang-select" class="quality-select">
+                <option value="auto" selected>ตรวจจับภาษาอัตโนมัติ (Auto)</option>
+                <option value="ja">ญี่ปุ่น (Japanese)</option>
+                <option value="en">อังกฤษ (English)</option>
+                <option value="ko">เกาหลี (Korean)</option>
+                <option value="zh">จีน (Chinese)</option>
+              </select>
+            </div>
+
+            <div class="control-group">
+              <label for="dub-model-select" class="control-label">โมเดลถอดเสียง AI (Whisper)</label>
+              <select id="dub-model-select" class="quality-select">
+                <option value="small">small — เร็วมาก (เหมาะกับคลิปทั่วไป)</option>
+                <option value="medium" selected>medium — แม่นยำสูง (แนะนำสำหรับหนังญี่ปุ่น/อังกฤษ)</option>
+                <option value="large-v3-turbo">large-v3-turbo — แม่นยำสูงสุด</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="dub-toggles-row" style="margin-top: 12px;">
+            <label class="checkbox-row" style="margin-top: 0;">
+              <input id="dub-use-vad" type="checkbox" checked />
+              <span>กรองเสียงเงียบอัจฉริยะ (VAD อ่อนโยนสำหรับหนัง • ปิดออกถ้าอยากถอดทุกเสียงไม่ตัดทิ้ง)</span>
+            </label>
+            <label class="checkbox-row" style="margin-top: 0;">
+              <input id="dub-isolate-vocals" type="checkbox" />
+              <span>แยกเสียงพูดด้วย Demucs ก่อนถอดเสียง (แนะนำหากดนตรี/เอฟเฟกต์ในหนังดังกลบเสียงพูด)</span>
+            </label>
+          </div>
+
+          <!-- Easy 2-Dropdown Translation Engine Selector + Permanent API Save -->
+          <div class="translator-box">
+            <div class="translator-top-grid">
+              <div class="control-group">
+                <label for="dub-tr-engine" class="control-label" style="color: var(--text-primary); font-weight: 600;">1. เลือกผู้ให้บริการแปลภาษา (Provider)</label>
+                <select id="dub-tr-engine" class="quality-select">
+                  <option value="google" selected>Google Translate (ฟรี ไม่ต้องใช้ API Key)</option>
+                  <option value="gemini">Gemini AI (Google AI Studio — ฟรี/สำนวนหนังเนียน)</option>
+                  <option value="openrouter">OpenRouter (Gemma 4 / Gemini / DeepSeek / GPT)</option>
+                  <option value="lmstudio">LM Studio (Local AI ในเครื่อง — ฟรีไม่จำกัด ไม่มี Rate Limit)</option>
+                  <option value="openai">OpenAI (Official)</option>
+                  <option value="custom">Custom API / Ollama (กรอก Base URL เอง)</option>
+                </select>
+              </div>
+
+              <div id="dub-tr-model-col" class="control-group hidden">
+                <label for="dub-tr-model-select" class="control-label" style="color: var(--text-primary); font-weight: 600;">2. เลือกโมเดล (Model)</label>
+                <select id="dub-tr-model-select" class="quality-select"></select>
+              </div>
+            </div>
+
+            <div id="dub-tr-llm-fields" class="hidden">
+              <div id="dub-tr-custom-model-wrap" class="control-group hidden" style="margin-top: 10px;">
+                <label for="dub-tr-model-custom" class="control-label">ระบุ Model ID เอง</label>
+                <input id="dub-tr-model-custom" class="text-input" type="text" placeholder="เช่น google/gemma-4-26b-a4b-it หรือชื่อโมเดลใน LM Studio" />
+              </div>
+
+              <div class="translator-extra-grid">
+                <div id="dub-tr-apikey-wrap" class="control-group">
+                  <label for="dub-tr-apikey" class="control-label">API Key (บันทึกถาวรลงเครื่องคุณ ไม่ต้องกรอกใหม่)</label>
+                  <input id="dub-tr-apikey" class="text-input" type="password" placeholder="วาง API Key ที่นี่..." autocomplete="off" />
+                </div>
+
+                <div id="dub-tr-baseurl-group" class="control-group hidden">
+                  <label for="dub-tr-baseurl" class="control-label">Base URL (ต้องขึ้นต้นด้วย http:// หรือ https://)</label>
+                  <input id="dub-tr-baseurl" class="text-input" type="text" value="http://localhost:1234/v1" placeholder="http://localhost:1234/v1" />
+                </div>
+              </div>
+
+              <!-- Custom Translation Prompt + 4 Style Presets -->
+              <div class="prompt-editor-box">
+                <div class="prompt-editor-head">
+                  <label for="dub-tr-prompt" class="control-label" style="color: var(--text-primary); font-weight: 600;">3. คำสั่งสั่งการแปล (Custom Prompt — กำหนดโทนเรื่อง ชื่อตัวละคร สรรพนามได้เอง)</label>
+                  <div class="prompt-presets">
+                    <button type="button" class="prompt-chip" data-preset="natural">🎬 หนัง/ซีรีส์ทั่วไป</button>
+                    <button type="button" class="prompt-chip" data-preset="drama">❤️ ดราม่า / โรแมนติก</button>
+                    <button type="button" class="prompt-chip" data-preset="action">💥 แอ็กชัน / ตลก</button>
+                    <button type="button" class="prompt-chip" data-preset="unfiltered">🔥 แปลตรงต้นฉบับ (ไม่เซ็นเซอร์)</button>
+                  </div>
+                </div>
+                <textarea
+                  id="dub-tr-prompt"
+                  class="prompt-textarea"
+                  rows="4"
+                  placeholder="พิมพ์คำสั่งให้ AI แปลตามสไตล์ที่ต้องการ เช่น ชื่อตัวละคร สรรพนาม โทนภาษา..."
+                ></textarea>
+              </div>
+
+              <div class="translator-actions">
+                <button id="dub-lm-fetch-btn" class="btn btn-secondary btn-sm hidden" type="button">🔍 ดึงโมเดลจาก LM Studio</button>
+                <button id="dub-tr-test-btn" class="btn btn-secondary btn-sm" type="button">🧪 ทดสอบการเชื่อมต่อ API</button>
+                <button id="dub-tr-save-btn" class="btn btn-primary btn-sm" type="button">💾 บันทึกค่า API &amp; Prompt ถาวร</button>
+                <span id="dub-tr-status" class="tr-status-msg"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="action-row" style="margin-top: 18px;">
+            <button id="dub-transcribe-btn" class="btn btn-primary btn-lg" type="button" disabled>
+              <span class="btn-label">ขั้นที่ 1: ถอดเสียงและแปลเป็นภาษาไทย</span>
+              <span class="spinner hidden" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <div id="dub-alert" class="alert hidden" role="alert"></div>
+
+          <div id="dub-trans-progress" class="progress-section hidden">
+            <div class="progress-header">
+              <span id="dub-trans-msg" class="progress-message">กำลังถอดเสียง...</span>
+              <span id="dub-trans-pct" class="progress-percent">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="dub-trans-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 2: Interactive Subtitle Position Studio + Dubbing & Export -->
+        <section id="dub-studio-card" class="card hidden">
+          <div class="results-header">
+            <div>
+              <h3 class="section-title">ขั้นที่ 2: จัดตำแหน่งซับ • เปลี่ยนฟอนต์/ขนาด • พากย์ไทย</h3>
+              <p id="dub-studio-sub" class="section-desc">คลิกค้างที่ข้อความซับบนวิดีโอแล้วลากไปวางตรงจุดที่ต้องการได้เลย</p>
+            </div>
+            <div class="transport-group">
+              <button id="dub-save-proj-btn" class="btn btn-primary btn-sm" type="button" title="บันทึกคำแปล ตำแหน่งซับ และฟอนต์ลงเซฟถาวร">
+                💾 บันทึกเซฟ
+              </button>
+              <button id="dub-retranslate-btn" class="btn btn-secondary btn-sm" type="button" title="แปลบทพูดทั้งหมดใหม่ด้วยเครื่องมือแปลที่เลือกไว้ด้านบน (ไม่ต้องถอดเสียงใหม่)">
+                🔄 แปลบทพูดใหม่
+              </button>
+              <button id="dub-relink-btn" class="btn btn-secondary btn-sm hidden" type="button" title="ชี้ไฟล์หนังต้นฉบับใหม่กรณีไฟล์ถูกย้ายที่">
+                📂 ชี้ไฟล์หนังใหม่
+              </button>
+              <button id="dub-dl-srt-btn" class="btn btn-secondary btn-sm" type="button">⬇ .SRT</button>
+              <button id="dub-dl-ass-btn" class="btn btn-secondary btn-sm" type="button">⬇ .ASS</button>
+            </div>
+          </div>
+
+          <!-- Draggable Subtitle Video Preview Stage + Fullscreen Floating HUD -->
+          <div id="dub-video-stage" class="dub-video-stage">
+            <video id="dub-video-preview" class="dub-video-el" controls controlsList="nofullscreen" playsinline></video>
+            <audio id="dub-thai-audio" preload="auto" hidden></audio>
+
+            <!-- Floating Fullscreen Subtitle Studio HUD (shown inside Fullscreen, auto-hides after 3s idle) -->
+            <div id="dub-fs-hud" class="dub-fs-hud">
+              <select id="dub-fs-font" class="fs-select" title="เปลี่ยนฟอนต์ในจอเต็ม"></select>
+              <select id="dub-fs-bgmode" class="fs-select" title="เปลี่ยนรูปแบบแถบดำในจอเต็ม">
+                <option value="none">ไม่มีแถบ</option>
+                <option value="box">กล่องดำ</option>
+                <option value="rounded">กล่องมน</option>
+                <option value="bar">แถบดำเต็มจอ</option>
+              </select>
+              <button id="dub-fs-size-dec" class="fs-btn" type="button" title="ลดขนาดฟอนต์">A−</button>
+              <span id="dub-fs-size-lbl" class="fs-size-lbl">34</span>
+              <button id="dub-fs-size-inc" class="fs-btn" type="button" title="เพิ่มขนาดฟอนต์">A+</button>
+              <span class="fs-sep"></span>
+              <button id="dub-fs-lock" class="fs-btn" type="button" title="ล็อก/ปลดล็อกการลากตำแหน่งซับ">🔓 ปลดล็อกลาก</button>
+              <button id="dub-fs-center" class="fs-btn" type="button" title="จัดกึ่งกลางแนวนอน">กึ่งกลาง X</button>
+              <button id="dub-fs-bottom" class="fs-btn" type="button" title="วางล่างกลาง">ล่าง</button>
+              <button id="dub-fs-top" class="fs-btn" type="button" title="วางบนกลาง">บน</button>
+              <span class="fs-sep"></span>
+              <button id="dub-fs-audio" class="fs-btn hidden" type="button" title="สลับเสียงพากย์ไทย/ต้นฉบับ">🎙️ พากย์ไทย</button>
+              <button id="dub-fs-exit" class="fs-btn fs-btn-blue" type="button">✕ ออกจากเต็มจอ</button>
+            </div>
+
+            <div
+              id="dub-sub-overlay"
+              class="dub-sub-overlay"
+              style="left: 50%; top: 88%;"
+              title="คลิกค้างเพื่อลากเปลี่ยนตำแหน่งซับ"
+            >
+              ตัวอย่างข้อความซับไตเติลภาษาไทย
+            </div>
+            <button id="dub-fullscreen-btn" class="dub-fs-btn" type="button" title="ขยายเต็มจอพร้อมฟอนต์ซับและแถบปรับตำแหน่ง">
+              ⛶ เต็มจอพร้อมซับ
+            </button>
+          </div>
+
+          <!-- Audio Track Switcher & Subtitle Position/Offset Bar -->
+          <div class="dub-pos-bar">
+            <div class="transport-group">
+              <span class="time-readout">ตำแหน่งซับ: <strong id="dub-pos-readout">X: 50% • Y: 88%</strong></span>
+              <button id="dub-sample-btn" class="btn btn-secondary btn-sm" type="button" title="โชว์/ซ่อนตัวอย่างซับตอนหยุดวิดีโอเพื่อจัดตำแหน่ง">👁️ โชว์ตัวอย่างซับ</button>
+              <button id="dub-lock-pos-btn" class="btn btn-secondary btn-sm" type="button" title="ล็อกตำแหน่งซับกันเผลอลากขยับ">🔓 ปลดล็อกลาก</button>
+              <button id="dub-center-x-btn" class="btn btn-secondary btn-sm" type="button">กึ่งกลาง X</button>
+              <button id="dub-reset-pos-btn" class="btn btn-secondary btn-sm" type="button">ล่างกลาง</button>
+            </div>
+            <div class="transport-group">
+              <span class="time-readout">เลื่อนเวลาซับ: <strong id="dub-offset-val">0.0s</strong></span>
+              <button id="dub-offset-minus" class="btn btn-secondary btn-sm" type="button" title="เลื่อนซับเร็วขึ้น 0.5 วินาที">−0.5s</button>
+              <button id="dub-offset-plus" class="btn btn-secondary btn-sm" type="button" title="เลื่อนซับช้าลง 0.5 วินาที">+0.5s</button>
+            </div>
+          </div>
+
+          <!-- Live Web Audio Track Switcher (Original vs Thai Dub) -->
+          <div class="dub-audio-bar">
+            <div class="transport-group">
+              <span class="control-label" style="color: var(--text-primary); font-weight: 600;">เสียงที่เล่นในพรีวิว:</span>
+              <button id="dub-track-orig" class="btn btn-primary btn-sm" type="button">🔊 เสียงต้นฉบับ</button>
+              <button id="dub-track-thai" class="btn btn-secondary btn-sm" type="button" disabled title="กดสร้างไฟล์ในขั้นที่ 2 ก่อนเพื่อเปิดฟังเสียงพากย์ไทย">
+                🎙️ เสียงพากย์ไทย (รอสร้างในขั้นที่ 2)
+              </button>
+            </div>
+            <span id="dub-audio-hint" class="section-desc" style="font-size: 0.78rem;">
+              กดปุ่ม 🔊 ในตารางด้านล่างเพื่อลองฟังเสียงพากย์ทีละประโยคได้ทันที
+            </span>
+          </div>
+
+          <!-- Subtitle Style Controls -->
+          <div class="dub-style-grid">
+            <div class="control-group">
+              <label for="dub-font-select" class="control-label">ฟอนต์ซับภาษาไทย (ในเครื่อง)</label>
+              <select id="dub-font-select" class="quality-select"></select>
+            </div>
+
+            <div class="slider-card">
+              <div class="slider-head">
+                <label for="dub-fontsize-slider">ขนาดตัวอักษร</label>
+                <span id="dub-fontsize-val" class="slider-val">34 px</span>
+              </div>
+              <input id="dub-fontsize-slider" type="range" min="18" max="72" step="2" value="34" />
+            </div>
+
+            <div class="slider-card">
+              <div class="slider-head">
+                <label for="dub-outline-slider">ความหนาขอบดำ</label>
+                <span id="dub-outline-val" class="slider-val">2.5 px</span>
+              </div>
+              <input id="dub-outline-slider" type="range" min="0" max="6" step="0.5" value="2.5" />
+            </div>
+
+            <div class="slider-card">
+              <div class="slider-head">
+                <label for="dub-color-input">สีตัวอักษรซับ</label>
+                <div class="color-swatches">
+                  <button type="button" class="swatch" data-color="#FFFFFF" style="background:#FFFFFF" title="สีขาว"></button>
+                  <button type="button" class="swatch" data-color="#FACC15" style="background:#FACC15" title="สีเหลือง"></button>
+                  <button type="button" class="swatch" data-color="#60A5FA" style="background:#60A5FA" title="สีฟ้า"></button>
+                  <input id="dub-color-input" type="color" value="#FFFFFF" />
+                </div>
+              </div>
+              <p class="section-desc" style="font-size: 0.76rem; margin-top: 4px;">เปลี่ยนสีข้อความซับแบบเรียลไทม์</p>
+            </div>
+          </div>
+
+          <!-- Black Bar / Subtitle Background Customization Panel -->
+          <div class="bar-style-box">
+            <div class="bar-style-top">
+              <div class="control-group">
+                <label for="dub-bg-mode" class="control-label" style="color: var(--text-primary); font-weight: 600;">แต่งแถบดำ / พื้นหลังซับ</label>
+                <select id="dub-bg-mode" class="quality-select">
+                  <option value="none" selected>ไม่มีแถบพื้นหลัง (ตัวอักษร + ขอบดำ)</option>
+                  <option value="box">กล่องดำพอดีข้อความ (Compact Box)</option>
+                  <option value="rounded">กล่องดำมุมมน (Rounded Style)</option>
+                  <option value="bar">แถบดำคาดยาวเต็มจอ (Cinema Bar • บังซับฝังเก่าได้)</option>
+                </select>
+              </div>
+
+              <div id="dub-bg-color-col" class="slider-card hidden">
+                <div class="slider-head" style="margin-bottom: 0;">
+                  <label for="dub-bg-color">สีแถบพื้นหลัง</label>
+                  <div class="color-swatches">
+                    <button type="button" class="bg-swatch" data-bgcolor="#000000" style="background:#000000" title="ดำสนิท"></button>
+                    <button type="button" class="bg-swatch" data-bgcolor="#18181B" style="background:#18181B" title="ดำเทาเข้ม"></button>
+                    <button type="button" class="bg-swatch" data-bgcolor="#0F172A" style="background:#0F172A" title="น้ำเงินเข้ม"></button>
+                    <input id="dub-bg-color" type="color" value="#000000" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div id="dub-bg-sliders" class="editor-sliders-grid hidden" style="margin-top: 10px;">
+              <div class="slider-card">
+                <div class="slider-head">
+                  <label for="dub-bg-opacity">ความทึบแถบดำ (100% = ดำทึบสนิท)</label>
+                  <span id="dub-bg-opacity-val" class="slider-val">80%</span>
+                </div>
+                <input id="dub-bg-opacity" type="range" min="10" max="100" step="5" value="80" />
+              </div>
+
+              <div class="slider-card">
+                <div class="slider-head">
+                  <label for="dub-bg-padding">ความหนา / ระยะขอบแถบดำ</label>
+                  <span id="dub-bg-padding-val" class="slider-val">10 px</span>
+                </div>
+                <input id="dub-bg-padding" type="range" min="4" max="24" step="2" value="10" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Editable Subtitle Table -->
+          <details class="sub-table-details" open>
+            <summary class="sub-table-summary">
+              <span>📝 ตารางบทแปลและเวลา (คลิกแก้คำแปลไทยหรือปรับเวลาได้ทันที)</span>
+              <span id="dub-seg-count" class="badge">0 ประโยค</span>
+            </summary>
+            <div class="sub-table-wrap">
+              <table class="sub-table">
+                <thead>
+                  <tr>
+                    <th style="width: 40px;">#</th>
+                    <th style="width: 145px;">เวลา (วินาที)</th>
+                    <th style="width: 30%;">เสียงต้นฉบับ</th>
+                    <th>คำแปลภาษาไทย (พากย์ &amp; ซับ)</th>
+                    <th style="width: 64px;">ฟัง</th>
+                  </tr>
+                </thead>
+                <tbody id="dub-seg-tbody"></tbody>
+              </table>
+            </div>
+          </details>
+
+          <!-- Dubbing & Final Output Settings -->
+          <div class="dub-render-panel">
+            <h4 class="section-title" style="font-size: 1rem; margin-bottom: 12px;">ตั้งค่าเสียงพากย์ไทยและไฟล์หนังส่งออก</h4>
+
+            <div class="dub-toggles-row">
+              <label class="checkbox-row" style="margin-top: 0;">
+                <input id="dub-enable-dub" type="checkbox" checked />
+                <span style="color: var(--text-primary); font-weight: 600;">เปิดเสียงพากย์ไทย (Dual Audio สลับกลับเป็นเสียงต้นฉบับได้)</span>
+              </label>
+              <label class="checkbox-row" style="margin-top: 0;">
+                <input id="dub-enable-sub" type="checkbox" checked />
+                <span style="color: var(--text-primary); font-weight: 600;">ใส่ซับไตเติลภาษาไทยลงในไฟล์หนัง</span>
+              </label>
+            </div>
+
+            <div id="dub-voice-options" class="editor-sliders-grid" style="margin-top: 14px;">
+              <div class="control-group">
+                <label for="dub-voice-select" class="control-label">เสียงพากย์ภาษาไทย (AI Neural)</label>
+                <select id="dub-voice-select" class="quality-select"></select>
+                <label class="checkbox-row" style="margin-top: 8px;">
+                  <input id="dub-keep-bgm" type="checkbox" checked />
+                  <span>แยกเสียงพูดด้วย Demucs เพื่อเก็บเสียงดนตรี/เอฟเฟกต์หนังไว้</span>
+                </label>
+              </div>
+
+              <div class="slider-card">
+                <div class="slider-head">
+                  <label for="dub-bgm-slider">ความดังเสียงประกอบหนัง (BGM/SFX)</label>
+                  <span id="dub-bgm-val" class="slider-val">75%</span>
+                </div>
+                <input id="dub-bgm-slider" type="range" min="0" max="100" step="5" value="75" />
+              </div>
+            </div>
+
+            <div class="control-group" style="margin-top: 14px;">
+              <label for="dub-output-mode" class="control-label">รูปแบบไฟล์ที่ส่งออก</label>
+              <select id="dub-output-mode" class="quality-select">
+                <option value="mkv_soft" selected>MKV (แนะนำ) — พากย์ไทยเปิด-ปิดได้ + ซับ .ASS เปิด-ปิดได้ (จำตำแหน่งที่ลาก + ฟอนต์ + ขนาดเป๊ะ!)</option>
+                <option value="mp4_soft">MP4 — พากย์ไทยเปิด-ปิดได้ + ซับเปิด-ปิดได้ (mov_text • เร็วมาก)</option>
+                <option value="mp4_hard">MP4 (Hardsub) — พากย์ไทยเปิด-ปิดได้ + ฝังซับติดภาพถาวรตามตำแหน่งและฟอนต์เป๊ะทุกอุปกรณ์</option>
+                <option value="audio_only">เฉพาะเสียงพากย์ไทย (.M4A ~100MB) — ประหยัดพื้นที่ HDD 0GB ไม่สร้างไฟล์หนัง 6GB ซ้ำ!</option>
+              </select>
+            </div>
+
+            <label id="dub-reuse-audio-row" class="checkbox-row hidden" style="margin-top: 12px;">
+              <input id="dub-reuse-audio-chk" type="checkbox" checked />
+              <span style="color: #93c5fd; font-weight: 600;">⚡ ใช้เสียงพากย์ไทยที่เซฟไว้แล้ว (ไม่ต้องรัน Demucs/TTS ใหม่ เหมาะเวลาเปลี่ยนแค่ฟอนต์หรือตำแหน่งซับ!)</span>
+            </label>
+
+            <label id="dub-save-local-row" class="checkbox-row hidden" style="margin-top: 10px;">
+              <input id="dub-save-local-chk" type="checkbox" checked />
+              <span style="color: #86efac;">💾 บันทึกไฟล์ผลลัพธ์ลงโฟลเดอร์เดียวกับหนังต้นฉบับโดยตรง (ประหยัดพื้นที่ HDD ไม่ก๊อปปี้ซ้ำลง temp + Downloads)</span>
+            </label>
+
+            <div class="action-row" style="margin-top: 18px;">
+              <button id="dub-render-btn" class="btn btn-primary btn-lg" type="button">
+                <span class="btn-label">ขั้นที่ 2: สร้างไฟล์หนังพากย์ไทย + ซับไทย</span>
+                <span class="spinner hidden" aria-hidden="true"></span>
+              </button>
+            </div>
+
+            <div id="dub-render-progress" class="progress-section hidden">
+              <div class="progress-header">
+                <span id="dub-render-msg" class="progress-message">กำลังสร้างไฟล์หนัง...</span>
+                <span id="dub-render-pct" class="progress-percent">0%</span>
+              </div>
+              <div class="progress-track">
+                <div id="dub-render-fill" class="progress-fill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div id="dub-result-box" class="conv-result hidden">
+              <div class="conv-result-info">
+                <span id="dub-result-name" class="conv-result-name">movie_TH_DubSub.mkv</span>
+                <p id="dub-result-note" class="section-desc" style="font-size: 0.82rem;">เปิดใน VLC หรือ PotPlayer เพื่อสลับแทร็กเสียง (พากย์ไทย / ต้นฉบับ) และเปิด-ปิดซับไทยได้อิสระครับ</p>
+              </div>
+              <div class="transport-group" style="width: 100%;">
+                <a id="dub-download-btn" class="btn btn-primary btn-lg" style="flex: 1;" href="#" download>
+                  ดาวน์โหลดไฟล์ผลลัพธ์ลงเครื่อง
+                </a>
+                <a id="dub-dl-audio-btn" class="btn btn-secondary hidden" href="#" download>
+                  ⬇ เฉพาะเสียงพากย์ (.M4A)
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+    </main>
+
+    <!-- Compact Collapsible Real-Time CMD Terminal Log Panel -->
+    <section id="cmd-log-panel" class="cmd-panel">
+      <div class="cmd-header">
+        <div class="cmd-title-group">
+          <span class="cmd-dot" aria-hidden="true"></span>
+          <span class="cmd-title">LIVE LOG</span>
+          <span id="cmd-latest-preview" class="cmd-latest-preview">พร้อมใช้งาน</span>
+        </div>
+        <div class="cmd-actions">
+          <label class="cmd-autoscroll">
+            <input id="cmd-autoscroll-chk" type="checkbox" checked />
+            <span>Auto-scroll</span>
+          </label>
+          <button id="cmd-clear-btn" class="cmd-btn" type="button">ล้าง Log</button>
+          <button id="cmd-toggle-btn" class="cmd-btn cmd-btn-primary" type="button">กางดู Log</button>
+        </div>
+      </div>
+      <div id="cmd-log-body" class="cmd-body collapsed" role="log" aria-live="polite"></div>
+    </section>
+
+    <footer class="footer">
+      <p>XT Downloader v4.3 • ทำงานบนเครื่องของคุณ 100% (Local Web App)</p>
+    </footer>
+  </div>
+
+  <!-- Add-on Manager & Auto-Updater Modal (GitHub: thatch999/XTDownloader) -->
+  <div id="addon-update-modal" class="xt-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="addon-modal-title">
+    <div class="xt-modal-card addon-modal-wide">
+      <div class="xt-modal-head">
+        <div>
+          <h2 id="addon-modal-title" class="xt-modal-title">🧩 ศูนย์จัดการส่วนเสริม &amp; อัปเดตโปรแกรม</h2>
+          <p class="xt-modal-sub">
+            เช็กอัปเดตและดาวน์โหลดส่วนเสริมขนาดใหญ่แยกตามต้องการจาก
+            <a id="upd-repo-link" href="https://github.com/thatch999/XTDownloader/releases" target="_blank" rel="noopener" class="ext-link-blue">github.com/thatch999/XTDownloader ↗</a>
+          </p>
+        </div>
+        <button id="addon-modal-close" class="xt-modal-close" type="button" aria-label="ปิดหน้าต่าง">✕</button>
+      </div>
+
+      <!-- App Update Box -->
+      <div class="ext-step-box">
+        <div class="addon-sec-head">
+          <div>
+            <h4>🔄 อัปเดตตัวโปรแกรม &amp; ตัวดึงคลิป (yt-dlp)</h4>
+            <div id="upd-version-meta" class="addon-meta-sub">เวอร์ชันปัจจุบัน: v4.3.0 • yt-dlp: กำลังโหลด...</div>
+          </div>
+          <div class="ext-step-btn-row">
+            <button id="upd-check-btn" class="btn btn-primary btn-sm" type="button">🔍 เช็กอัปเดตตอนนี้</button>
+            <button id="upd-apply-btn" class="btn btn-primary btn-sm hidden" type="button">⬇ อัปเดตเป็นรุ่นใหม่</button>
+            <button id="upd-ytdlp-btn" class="btn btn-secondary btn-sm" type="button">🔄 อัปเดต yt-dlp</button>
+          </div>
+        </div>
+        <div id="upd-status-box" class="ext-modal-status checking">กดปุ่ม "เช็กอัปเดตตอนนี้" เพื่อตรวจสอบเวอร์ชันล่าสุดบน GitHub Releases</div>
+        <ul id="upd-changelog-list" class="addon-changelog hidden"></ul>
+        <div id="upd-prog-wrap" class="hidden" style="display:flex; flex-direction:column; gap:6px;">
+          <div class="progress-track"><div id="upd-prog-fill" class="progress-fill" style="width:0%"></div></div>
+          <div id="upd-prog-msg" class="addon-meta-sub"></div>
+        </div>
+      </div>
+
+      <!-- Modular Add-ons Section -->
+      <div class="ext-step-box">
+        <div class="addon-sec-head">
+          <div>
+            <h4>📦 ส่วนเสริมขนาดใหญ่ (ดาวน์โหลดเฉพาะฟีเจอร์ที่ใช้ — ตัวโปรแกรมหลักเบา ~45 MB)</h4>
+            <div id="addon-gpu-hint" class="addon-meta-sub">กำลังตรวจสอบฮาร์ดแวร์...</div>
+          </div>
+        </div>
+        <div id="addon-list" class="addon-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- XT Downloader Extension Setup Wizard Modal -->
+  <div id="ext-install-modal" class="xt-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ext-modal-title">
+    <div class="xt-modal-card">
+      <div class="xt-modal-head">
+        <div>
+          <h2 id="ext-modal-title" class="xt-modal-title">🧩 ติดตั้ง XT Downloader Extension</h2>
+          <p class="xt-modal-sub">แนบไฟล์ส่วนขยายพร้อมใช้งานในเครื่องแล้ว ติดตั้งเสร็จใน 3 ขั้นตอนง่ายๆ</p>
+        </div>
+        <button id="ext-modal-close" class="xt-modal-close" type="button" aria-label="ปิดหน้าต่าง">✕</button>
+      </div>
+
+      <div id="ext-modal-status" class="ext-modal-status checking">
+        <span>● กำลังตรวจสอบสถานะส่วนขยายในเบราว์เซอร์นี้...</span>
+      </div>
+
+      <div class="ext-wizard-steps">
+        <!-- Step 1 -->
+        <div class="ext-step-box">
+          <div class="ext-step-head">
+            <span class="ext-step-num">1</span>
+            <h4>เตรียมโฟลเดอร์ส่วนขยาย (แนบมาพร้อมโปรแกรมแล้ว)</h4>
+          </div>
+          <p class="ext-step-desc">คัดลอกที่อยู่โฟลเดอร์ด้านล่างไปวางในหน้าเบราว์เซอร์ได้เลย หรือดาวน์โหลดเป็นไฟล์ .ZIP เก็บไว้ติดตั้งเอง:</p>
+          <div class="ext-path-copy-row">
+            <input id="ext-folder-path-input" class="ext-path-input" type="text" readonly value="กำลังโหลดที่อยู่โฟลเดอร์..." />
+            <button id="ext-copy-path-btn" class="btn btn-primary btn-sm" type="button">📋 คัดลอกพาธ</button>
+          </div>
+          <div class="ext-step-btn-row">
+            <button id="ext-open-ext-dir-btn" class="btn btn-secondary btn-sm" type="button">📂 เปิดโฟลเดอร์ extension</button>
+            <a href="/api/ext/download-zip" download="XT_Downloader_Extension.zip" class="btn btn-secondary btn-sm">
+              ⬇ ดาวน์โหลด Extension (.ZIP)
+            </a>
+            <a href="/api/ext/download-xpi" download="XT_Downloader_Extension.xpi" class="btn btn-secondary btn-sm" title="ไฟล์แพ็กเกจ .XPI สำหรับติดตั้งบน Firefox (Developer Edition / Nightly / Waterfox / LibreWolf)">
+              🦊 ดาวน์โหลดสำหรับ Firefox (.XPI)
+            </a>
+          </div>
+        </div>
+
+        <!-- Step 2 -->
+        <div class="ext-step-box">
+          <div class="ext-step-head">
+            <span class="ext-step-num">2</span>
+            <h4>เปิดหน้าส่วนขยายของเบราว์เซอร์ (Chrome / Edge / Firefox / Brave)</h4>
+          </div>
+          <p class="ext-step-desc">กดคัดลอกลิงก์ของเบราว์เซอร์ที่ใช้ → วางในช่อง URL → กด Enter (สำหรับ Chrome/Edge/Brave ให้เปิดสวิตช์ <strong>Developer mode</strong> มุมขวาบน)</p>
+          <div class="ext-step-btn-row">
+            <button class="btn btn-secondary btn-sm ext-copy-url-btn" type="button" data-copy="chrome://extensions">
+              📋 chrome://extensions (Chrome/Brave)
+            </button>
+            <button class="btn btn-secondary btn-sm ext-copy-url-btn" type="button" data-copy="edge://extensions">
+              📋 edge://extensions (Edge)
+            </button>
+            <button class="btn btn-secondary btn-sm ext-copy-url-btn" type="button" data-copy="about:debugging#/runtime/this-firefox">
+              🦊 about:debugging (Firefox)
+            </button>
+          </div>
+        </div>
+
+        <!-- Step 3 -->
+        <div class="ext-step-box">
+          <div class="ext-step-head">
+            <span class="ext-step-num">3</span>
+            <h4>โหลดส่วนขยาย → เช็กสถานะทันที</h4>
+          </div>
+          <p class="ext-step-desc">
+            • <strong>Chrome / Edge / Brave:</strong> กด <strong>Load unpacked</strong> → กด <code>Ctrl + V</code> วางพาธจากขั้นที่ 1 → กด <strong>Select Folder</strong><br />
+            • <strong>Firefox:</strong> กด <strong>Load Temporary Add-on...</strong> → วางพาธ → เลือกไฟล์ <code>manifest.json</code> (แล้วเปิดสิทธิ์ใน <code>about:addons</code>)
+          </p>
+        </div>
+      </div>
+
+      <div class="xt-modal-footer">
+        <a href="/extension-guide" target="_blank" rel="noopener" class="btn btn-secondary">
+          📖 คู่มือติดตั้งด้วยตนเองแบบละเอียด (ขยายเป็นหน้าเต็ม) ↗
+        </a>
+        <button id="ext-modal-check-btn" class="btn btn-primary" type="button">
+          🔍 เช็กการติดตั้งตอนนี้
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=4.9"></script>
+  <script src="/static/editor.js?v=4.2"></script>
+  <script src="/static/dubber.js?v=4.2"></script>
+  <script src="/static/pikachu-theme.js?v=4.9"></script>
+</body>
+</html>

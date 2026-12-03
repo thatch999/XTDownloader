@@ -1,0 +1,299 @@
+/* XT Downloader Extension — IDM-Style Floating Video Bar & Numbered Quality Menu (Black / White / Blue) */
+.xt-idm-bar,
+.xt-idm-bar * {
+  box-sizing: border-box;
+}
+
+.xt-idm-bar {
+  position: fixed;
+  z-index: 2147483645;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: calc(100vw - 16px);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Thai", sans-serif;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.xt-idm-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid rgba(59, 130, 246, 0.85);
+  background: rgba(9, 9, 11, 0.94);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.72), 0 0 14px rgba(37, 99, 235, 0.38);
+  backdrop-filter: blur(8px);
+}
+
+.xt-idm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 31px;
+  padding: 0 11px;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+
+.xt-idm-btn:hover {
+  background: #2563eb;
+}
+
+.xt-idm-btn .xt-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.xt-idm-btn:hover .xt-badge {
+  background: #09090b;
+}
+
+.xt-count-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.34);
+  border: 1px solid rgba(96, 165, 250, 0.6);
+  color: #dbeafe;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.xt-idm-btn:hover .xt-count-chip {
+  background: rgba(0, 0, 0, 0.35);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+}
+
+.xt-dismiss-btn {
+  width: 26px;
+  height: 31px;
+  border: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: #a1a1aa;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, color 0.15s;
+}
+
+.xt-dismiss-btn:hover {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+/* IDM-Style Clean Numbered Context Menu (Never clips inside narrow iframes!) */
+.xt-idm-menu {
+  margin-top: 5px;
+  width: min(560px, calc(100vw - 16px));
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+  max-height: min(440px, calc(100vh - 64px));
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #141418;
+  border: 1px solid #32323f;
+  border-radius: 10px;
+  padding: 5px 0;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.88);
+  display: flex;
+  flex-direction: column;
+  color: #ffffff;
+}
+
+.xt-idm-menu.xt-hidden {
+  display: none !important;
+}
+
+.xt-menu-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px 7px;
+  border-bottom: 1px solid #262632;
+}
+
+.xt-dl-all-btn {
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.xt-dl-all-btn:hover {
+  background: rgba(37, 99, 235, 0.25);
+  color: #93c5fd;
+}
+
+.xt-refresh-mini {
+  border: 1px solid #2e2e3c;
+  background: #1c1c24;
+  color: #e4e4e7;
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.xt-refresh-mini:hover {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.xt-stream-list {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 4px;
+  gap: 2px;
+}
+
+/* Single-line IDM Quality Item Row (auto-wraps cleanly inside narrow iframes) */
+.xt-idm-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 7px 10px;
+  border: none;
+  border-left: 3px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #f4f4f5;
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.xt-idm-row:hover {
+  background: rgba(37, 99, 235, 0.24);
+  border-left-color: #2563eb;
+  color: #ffffff;
+}
+
+.xt-row-num {
+  width: 20px;
+  flex-shrink: 0;
+  color: #93c5fd;
+  font-weight: 800;
+  text-align: right;
+}
+
+.xt-row-title {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.xt-row-spec {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: #cbd5e1;
+  font-size: 11.8px;
+  font-weight: 500;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.xt-row-spec .xt-q-hl {
+  color: #60a5fa;
+  font-weight: 700;
+}
+
+.xt-row-spec .xt-sz-hl {
+  color: #86efac;
+  font-weight: 600;
+}
+
+.xt-menu-footer {
+  margin-top: 3px;
+  border-top: 1px solid #262632;
+  padding: 5px 8px 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.xt-foot-btn {
+  border: none;
+  background: transparent;
+  color: #a1a1aa;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.xt-foot-btn:hover {
+  background: #23232e;
+  color: #ffffff;
+}
+
+.xt-idm-toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 2147483647;
+  padding: 10px 15px;
+  border-radius: 10px;
+  background: #0e0e11;
+  border: 1px solid #2563eb;
+  color: #ffffff;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Thai", sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+  max-width: 360px;
+}
+
+.xt-idm-toast.xt-err {
+  border-color: #ef4444;
+  color: #fca5a5;
+}

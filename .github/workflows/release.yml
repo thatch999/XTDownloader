@@ -1,0 +1,45 @@
+name: Build & Publish XT Downloader Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Core & Build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install fastapi "uvicorn[standard]" python-multipart yt-dlp requests pydantic pillow pystray pyinstaller static-ffmpeg
+
+      - name: Build lightweight XTDownloader.exe (Core)
+        run: python build/build_core.py
+
+      - name: Pack Release Patch, FFmpeg Add-on & Manifest
+        run: |
+          python build/pack_release.py --with-ffmpeg
+          python -c "import json, zipfile; from pathlib import Path; v=json.load(open('version.json'))['version']; d=Path('dist/XTDownloader'); z=Path(f'release_output/XT_Downloader_Portable_{v}.zip'); zf=zipfile.ZipFile(z,'w',zipfile.ZIP_DEFLATED); [zf.write(f,(Path('XTDownloader')/f.relative_to(d)).as_posix()) for f in sorted(d.rglob('*')) if f.is_file()]; zf.close(); print('PACKED:', z)"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release_output/release_manifest.json
+            release_output/xt_patch_*.zip
+            release_output/addon_ffmpeg.zip
+            release_output/XT_Downloader_Portable_*.zip

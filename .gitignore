@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.log
+.env
+temp_downloads/
+saved_projects/
+cookies.txt
+addons/
+dist/
+release_output/
+build/_pyinstaller_work/
+build/*.spec
+extension/*.xpi

@@ -1,0 +1,8 @@
+{
+  "app_name": "XT Downloader",
+  "version": "4.3.0",
+  "core_version": "4.3.0",
+  "github_repo": "thatch999/XTDownloader",
+  "manifest_url": "https://github.com/thatch999/XTDownloader/releases/latest/download/release_manifest.json",
+  "releases_url": "https://github.com/thatch999/XTDownloader/releases"
+}

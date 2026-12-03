@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <title>XT Downloader Extension</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="pop-shell">
+    <header class="pop-header">
+      <div class="pop-brand">
+        <img class="pop-logo" src="icons/icon128.png" alt="XT" />
+        <div>
+          <h1>XT Downloader Extension</h1>
+          <div id="srv-status" class="srv-status">กำลังเชื่อมต่อ localhost:8000...</div>
+        </div>
+      </div>
+      <div class="pop-head-actions">
+        <button id="open-web-btn" class="icon-pill" type="button" title="เปิดหน้าเว็บ XT Downloader">🌐</button>
+        <button id="open-dir-btn" class="icon-pill" type="button" title="เปิดโฟลเดอร์ดาวน์โหลด">📂</button>
+      </div>
+    </header>
+
+    <div id="perm-warning" class="offline-box hidden" style="border-color: #2563eb; background: rgba(37,99,235,0.16); color: #dbeafe;">
+      <div style="margin-bottom: 8px;">🦊 <strong>Firefox ต้องกดอนุญาตสิทธิ์เข้าถึงเว็บไซต์ 1 ครั้ง</strong> เพื่อให้จับวิดีโอและเชื่อมต่อหน้าเว็บ XT Downloader ได้</div>
+      <button id="grant-perm-btn" class="btn btn-blue" type="button" style="width: 100%;">🔓 กดอนุญาตสิทธิ์ตอนนี้ (คลิก 1 ครั้ง)</button>
+    </div>
+
+    <div id="srv-offline" class="offline-box hidden">
+      ⚠️ ยังไม่ได้เปิดเซิร์ฟเวอร์ XT Downloader กรุณาดับเบิลคลิก <strong>start.bat</strong> ก่อนใช้งาน
+    </div>
+
+    <section class="pop-section">
+      <div class="sec-head">
+        <h2>วิดีโอที่ตรวจพบในหน้านี้</h2>
+        <span id="media-count" class="count-pill">0</span>
+      </div>
+      <div id="media-empty" class="empty-msg">
+        ยังไม่พบวิดีโอในแท็บนี้ — ลองกดเล่นวิดีโอบนหน้าเว็บสัก 1–2 วินาทีแล้วเปิดหน้านี้อีกครั้ง
+      </div>
+      <ul id="media-list" class="item-list"></ul>
+    </section>
+
+    <section id="queue-section" class="pop-section hidden">
+      <div class="sec-head">
+        <h2>คิวกำลังดาวน์โหลด</h2>
+        <span id="queue-count" class="count-pill">0</span>
+      </div>
+      <ul id="queue-list" class="item-list"></ul>
+    </section>
+
+    <footer class="pop-footer">
+      <button id="toggle-site-bar" class="link-btn" type="button">แสดงปุ่มลอยบนเว็บนี้</button>
+      <span class="ver">v1.3.2 • 8 Threads</span>
+    </footer>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

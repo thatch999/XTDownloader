@@ -1,0 +1,340 @@
+/* ==========================================================================
+   XT Downloader — Pikachu Theme (Black • Electric Yellow • XT Blue)
+   Logo (.brand-logo) is intentionally kept untouched!
+   ========================================================================== */
+
+/* Header Theme Toggle Pill (visible in both themes) */
+.badge-pika-toggle {
+  cursor: pointer;
+  font-family: inherit;
+  border-color: rgba(250, 204, 21, 0.55);
+  background: rgba(250, 204, 21, 0.12);
+  color: #fde047;
+  transition: background 0.18s, border-color 0.18s, transform 0.12s, box-shadow 0.18s;
+}
+
+.badge-pika-toggle:hover {
+  background: rgba(250, 204, 21, 0.24);
+  border-color: #facc15;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.35);
+}
+
+.badge-pika-toggle:active {
+  transform: scale(0.96);
+}
+
+body.theme-pikachu .badge-pika-toggle {
+  background: linear-gradient(135deg, #facc15, #eab308);
+  border-color: #fef08a;
+  color: #181204;
+  font-weight: 700;
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.35);
+}
+
+/* ==========================================================================
+   Black + Electric Yellow + XT Blue Palette (body.theme-pikachu)
+   ========================================================================== */
+body.theme-pikachu {
+  background-color: #060608;
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(250, 204, 21, 0.08) 0%, transparent 36%),
+    radial-gradient(circle at 88% 18%, rgba(37, 99, 235, 0.11) 0%, transparent 40%),
+    radial-gradient(circle at 50% 92%, rgba(250, 204, 21, 0.06) 0%, transparent 42%);
+}
+
+body.theme-pikachu .brand-text h1 {
+  background: linear-gradient(90deg, #ffffff 0%, #fef08a 60%, #93c5fd 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Keep navigation tabs sleek Black + Blue + Electric Yellow rim */
+body.theme-pikachu .main-nav {
+  background: #0d0d11;
+  border-color: rgba(250, 204, 21, 0.28);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+}
+
+body.theme-pikachu .nav-tab.active {
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 65%, #2563eb 100%);
+  border: 1px solid rgba(250, 204, 21, 0.7);
+  color: #ffffff;
+  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.4), 0 0 10px rgba(250, 204, 21, 0.25);
+  position: relative;
+}
+
+/* Cards: Deep Black-Charcoal with subtle Electric Yellow + Blue rim */
+body.theme-pikachu .card {
+  background: #0e0e12;
+  border-color: rgba(250, 204, 21, 0.24);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+  position: relative;
+  overflow: visible;
+}
+
+body.theme-pikachu .card:hover {
+  border-color: rgba(250, 204, 21, 0.42);
+}
+
+body.theme-pikachu .input-card {
+  margin-top: 42px;
+}
+
+body.theme-pikachu #idm-queue-card {
+  margin-top: 46px;
+}
+
+body.theme-pikachu .cmd-panel {
+  position: relative;
+  overflow: visible;
+  margin-top: 46px;
+  border-color: rgba(250, 204, 21, 0.26);
+}
+
+/* Primary Buttons keep XT Blue with Electric Yellow glow hover */
+body.theme-pikachu .btn-primary {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+}
+
+body.theme-pikachu .btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #1d4ed8, #2563eb);
+  border-color: #facc15;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.32), 0 4px 16px rgba(37, 99, 235, 0.45);
+}
+
+body.theme-pikachu .btn-secondary:hover:not(:disabled) {
+  border-color: rgba(250, 204, 21, 0.65);
+}
+
+/* Accent highlights: Yellow + Blue harmony */
+body.theme-pikachu .card-heading,
+body.theme-pikachu .section-title {
+  color: #ffffff;
+}
+
+body.theme-pikachu .idm-path-bar {
+  border-color: rgba(250, 204, 21, 0.2);
+}
+
+body.theme-pikachu .idm-path-val,
+body.theme-pikachu .idm-seg-label,
+body.theme-pikachu .progress-percent {
+  color: #fde047;
+}
+
+body.theme-pikachu .social-chip {
+  border-color: rgba(250, 204, 21, 0.18);
+}
+
+body.theme-pikachu .dropzone {
+  position: relative;
+  overflow: visible;
+  border-color: rgba(250, 204, 21, 0.35);
+}
+
+body.theme-pikachu .dropzone:hover,
+body.theme-pikachu .dropzone.dragover {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.06);
+}
+
+/* Electric Blue-Yellow IDM Download Progress Bars */
+body.theme-pikachu .idm-main-fill.running {
+  background-color: #2563eb;
+  background-image: linear-gradient(
+    -45deg,
+    rgba(250, 204, 21, 0.42) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(250, 204, 21, 0.42) 50%,
+    rgba(250, 204, 21, 0.42) 75%,
+    transparent 75%,
+    transparent
+  );
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.38);
+}
+
+body.theme-pikachu .idm-seg-fill {
+  background: linear-gradient(180deg, #fde047 0%, #2563eb 55%, #1d4ed8 100%);
+}
+
+body.theme-pikachu .idm-seg-fill.active::after {
+  background: #fef08a;
+  box-shadow: 0 0 10px #facc15;
+}
+
+body.theme-pikachu .idm-item-active {
+  border-color: rgba(250, 204, 21, 0.55);
+  box-shadow: 0 0 22px rgba(250, 204, 21, 0.12), 0 0 16px rgba(37, 99, 235, 0.14);
+}
+
+body.theme-pikachu .progress-fill {
+  background: linear-gradient(90deg, #2563eb 0%, #3b82f6 65%, #facc15 100%);
+}
+
+body.theme-pikachu .progress-fill.done,
+body.theme-pikachu .idm-main-fill.done,
+body.theme-pikachu .idm-seg-fill.done {
+  background: linear-gradient(90deg, #16a34a, #22c55e);
+}
+
+/* ==========================================================================
+   Clinging & Perched Transparent PNG Pikachu Stickers
+   ========================================================================== */
+.pika-sticker {
+  position: absolute;
+  z-index: 15;
+  display: none;
+  cursor: pointer;
+  user-select: none;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.68));
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.22s ease;
+}
+
+body.theme-pikachu .pika-sticker {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.pika-sticker img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  pointer-events: none;
+  animation: pika-idle-sway 3.6s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+.pika-sticker:hover {
+  transform: translateY(-4px) scale(1.08);
+  filter: drop-shadow(0 8px 18px rgba(250, 204, 21, 0.42));
+}
+
+/* Position 1: Glossy Pikachu perched cleanly on top-right edge of URL Input Card */
+.pika-peek-input {
+  top: -66px;
+  right: 20px;
+  width: 72px;
+}
+
+/* Position 2: Cap Pikachu perched cleanly on top-right edge of Queue Card */
+.pika-sit-queue {
+  top: -72px;
+  right: 22px;
+  width: 68px;
+}
+
+/* Position 3: Baby Pichu standing on top-right edge of LIVE LOG bar */
+.pika-sleep-log {
+  top: -60px;
+  right: 22px;
+  width: 58px;
+}
+
+/* Position 4: Rock Star Pikachu perched on Audio / Dubbing Dropzones */
+.pika-dj-drop {
+  top: -66px;
+  right: 16px;
+  width: 62px;
+}
+
+@keyframes pika-idle-sway {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50%      { transform: translateY(-3px) rotate(-2deg); }
+}
+
+/* Bounce animation when user clicks any Pikachu! */
+.pika-sticker.pika-boing {
+  animation: pika-boing 0.52s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes pika-boing {
+  0%   { transform: translateY(0) scale(1); }
+  30%  { transform: translateY(-14px) scale(1.12, 0.94); }
+  58%  { transform: translateY(2px) scale(0.95, 1.06); }
+  82%  { transform: translateY(-4px) scale(1.03); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+/* Electric Spark Bolts (show on hover & during active downloads!) */
+.pika-bolt {
+  position: absolute;
+  font-size: 15px;
+  opacity: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 0 6px #facc15);
+  transition: opacity 0.2s ease;
+}
+
+.pika-bolt-1 {
+  top: 4px;
+  left: -14px;
+}
+
+.pika-bolt-2 {
+  top: 10px;
+  right: -14px;
+}
+
+.pika-sticker:hover .pika-bolt,
+.pika-sticker.pika-charging .pika-bolt {
+  opacity: 1;
+  animation: pika-bolt-zap 0.65s ease-in-out infinite alternate;
+}
+
+.pika-sticker.pika-charging {
+  filter: drop-shadow(0 0 14px rgba(250, 204, 21, 0.72));
+}
+
+.pika-sticker.pika-charging img {
+  animation: pika-charge-hop 0.6s ease-in-out infinite;
+}
+
+@keyframes pika-bolt-zap {
+  from { transform: translateY(0) scale(0.88) rotate(-8deg); }
+  to   { transform: translateY(-5px) scale(1.15) rotate(8deg); }
+}
+
+@keyframes pika-charge-hop {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50%      { transform: translateY(-5px) rotate(3deg); }
+}
+
+/* Floating "⚡ Pika!" Burst Bubble on click */
+.pika-pop-bubble {
+  position: fixed;
+  z-index: 99999;
+  pointer-events: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #facc15, #fde047);
+  border: 1.5px solid #2563eb;
+  color: #181204;
+  font-family: "Inter", "Noto Sans Thai", sans-serif;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(250, 204, 21, 0.5);
+  animation: pika-bubble-rise 0.95s ease-out forwards;
+}
+
+@keyframes pika-bubble-rise {
+  0%   { opacity: 0; transform: translate(-50%, 4px) scale(0.7); }
+  20%  { opacity: 1; transform: translate(-50%, -12px) scale(1.08); }
+  100% { opacity: 0; transform: translate(-50%, -44px) scale(0.95); }
+}
+
+@media (max-width: 640px) {
+  .pika-peek-input,
+  .pika-sit-queue,
+  .pika-sleep-log,
+  .pika-dj-drop {
+    transform: scale(0.82);
+    transform-origin: bottom right;
+    right: 10px;
+  }
+}
