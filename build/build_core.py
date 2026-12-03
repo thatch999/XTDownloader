@@ -41,6 +41,13 @@ def main() -> None:
     if not icon_ico.exists():
         raise SystemExit("ไม่พบ frontend/logo.ico กรุณาสร้างไฟล์ไอคอนก่อน")
 
+    # Stop any running XTDownloader.exe in System Tray so dist\XTDownloader is unlocked
+    subprocess.run(
+        ["taskkill", "/F", "/IM", "XTDownloader.exe"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
     if DIST_DIR.exists():
         shutil.rmtree(DIST_DIR, ignore_errors=True)
     if BUILD_WORK.exists():
@@ -64,7 +71,7 @@ def main() -> None:
         str(ROOT / "dist"),
         "--specpath",
         str(ROOT / "build"),
-        # Hidden imports needed by FastAPI / Uvicorn / pystray
+        # Hidden imports & assets needed by FastAPI / Uvicorn / pystray / pywebview (WebView2)
         "--hidden-import",
         "uvicorn.logging",
         "--hidden-import",
@@ -79,6 +86,18 @@ def main() -> None:
         "pystray._win32",
         "--hidden-import",
         "multipart",
+        "--hidden-import",
+        "webview.platforms.edgechromium",
+        "--hidden-import",
+        "webview.platforms.winforms",
+        "--hidden-import",
+        "clr",
+        "--collect-all",
+        "webview",
+        "--collect-all",
+        "pythonnet",
+        "--collect-all",
+        "clr_loader",
     ]
 
     for ex in EXCLUDES:

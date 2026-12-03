@@ -1,3 +1,4 @@
+import ctypes
 import os
 import sys
 import threading
@@ -13,13 +14,14 @@ if sys.stdout is None:
 if sys.stderr is None:
     sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
-from backend.paths import APP_DIR, activate_installed_addons
+from backend.paths import APP_DIR, DATA_DIR, activate_installed_addons
 
 activate_installed_addons()
 
 HOST = "127.0.0.1"
 PORT = 8000
 APP_URL = f"http://localhost:{PORT}"
+DESKTOP_URL = f"http://{HOST}:{PORT}/?desktop=1"
 REG_RUN_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 REG_VALUE_NAME = "XTDownloader"
 
@@ -27,6 +29,15 @@ REG_VALUE_NAME = "XTDownloader"
 def is_server_running() -> bool:
     try:
         with urllib.request.urlopen(f"http://{HOST}:{PORT}/api/health", timeout=1.2) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def request_existing_window_show() -> bool:
+    try:
+        req = urllib.request.Request(f"http://{HOST}:{PORT}/api/desktop/show", method="POST", data=b"")
+        with urllib.request.urlopen(req, timeout=2.0) as r:
             return r.status == 200
     except Exception:
         return False
@@ -70,20 +81,63 @@ def open_download_folder() -> None:
         pass
 
 
+def apply_windows_dark_titlebar_and_icon(window_title: str) -> None:
+    """Apply Windows 10/11 Immersive Dark Title Bar and XT .ico icon to the native window."""
+    if sys.platform != "win32":
+        return
+    try:
+        user32 = ctypes.windll.user32
+        dwmapi = ctypes.windll.dwmapi
+        ico_path = APP_DIR / "frontend" / "logo.ico"
+
+        hwnd = 0
+        for _ in range(30):
+            hwnd = user32.FindWindowW(None, window_title)
+            if hwnd:
+                break
+            time.sleep(0.1)
+        if not hwnd:
+            return
+
+        # 1. Enable Windows 10/11 Immersive Dark Title Bar (attr 20 on Win10 2004+/Win11, attr 19 fallback)
+        dark = ctypes.c_int(1)
+        dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark), ctypes.sizeof(dark))
+        dwmapi.DwmSetWindowAttribute(hwnd, 19, ctypes.byref(dark), ctypes.sizeof(dark))
+
+        # 2. Apply glossy XT .ico to Title Bar + Windows Taskbar
+        if ico_path.exists():
+            IMAGE_ICON = 1
+            LR_LOADFROMFILE = 0x0010
+            LR_DEFAULTSIZE = 0x0040
+            WM_SETICON = 0x0080
+            ICON_SMALL = 0
+            ICON_BIG = 1
+            hicon_big = user32.LoadImageW(0, str(ico_path), IMAGE_ICON, 48, 48, LR_LOADFROMFILE)
+            hicon_small = user32.LoadImageW(0, str(ico_path), IMAGE_ICON, 16, 16, LR_LOADFROMFILE | LR_DEFAULTSIZE)
+            if hicon_big:
+                user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, hicon_big)
+            if hicon_small:
+                user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, hicon_small)
+    except Exception:
+        pass
+
+
 def main() -> None:
     minimized = "--minimized" in sys.argv
+    browser_only = "--browser" in sys.argv
 
-    # Single-instance guard: if already running, just open the UI and exit
+    # Single-instance guard: restore existing native desktop window instead of spawning duplicate
     if is_server_running():
         if not minimized:
-            webbrowser.open(APP_URL)
+            if not request_existing_window_show():
+                webbrowser.open(APP_URL)
         return
 
     import uvicorn
-    from backend.main import app as fastapi_app
+    import backend.main as main_mod
 
     config = uvicorn.Config(
-        fastapi_app,
+        main_mod.app,
         host=HOST,
         port=PORT,
         log_config=None,
@@ -94,62 +148,153 @@ def main() -> None:
     srv_thread = threading.Thread(target=server.run, daemon=True)
     srv_thread.start()
 
-    # Wait briefly for server readiness, then open UI unless started minimized with Windows
-    for _ in range(40):
+    for _ in range(50):
         if is_server_running():
             break
-        time.sleep(0.15)
+        time.sleep(0.12)
 
-    if not minimized:
-        webbrowser.open(APP_URL)
+    quitting = threading.Event()
+    win_ref = {"window": None}
+    tray_ref = {"icon": None}
 
-    # Start Windows System Tray icon (runs silently in background for XT Downloader Extension!)
-    try:
-        import pystray
-        from PIL import Image
-
-        logo_path = APP_DIR / "frontend" / "logo.png"
-        icon_img = Image.open(logo_path).convert("RGBA") if logo_path.exists() else Image.new("RGBA", (64, 64), (37, 99, 235, 255))
-
-        def on_open(icon, item):
+    def show_desktop_window() -> None:
+        w = win_ref.get("window")
+        if w is not None:
+            try:
+                w.show()
+                w.restore()
+            except Exception:
+                pass
+        else:
             webbrowser.open(APP_URL)
 
-        def on_open_dir(icon, item):
-            open_download_folder()
+    # Register hook so double-clicking XTDownloader.exe again wakes this exact native window
+    main_mod.DESKTOP_SHOW_CALLBACK = show_desktop_window
 
-        def on_open_guide(icon, item):
-            webbrowser.open(f"{APP_URL}/extension-guide")
+    def quit_all() -> None:
+        quitting.set()
+        server.should_exit = True
+        w = win_ref.get("window")
+        if w is not None:
+            try:
+                w.destroy()
+            except Exception:
+                pass
+        tr = tray_ref.get("icon")
+        if tr is not None:
+            try:
+                tr.stop()
+            except Exception:
+                pass
 
-        def on_toggle_autostart(icon, item):
-            set_autostart(not get_autostart_enabled())
-
-        def on_quit(icon, item):
-            server.should_exit = True
-            icon.stop()
-
-        menu = pystray.Menu(
-            pystray.MenuItem("เปิดหน้าต่าง XT Downloader", on_open, default=True),
-            pystray.MenuItem("เปิดโฟลเดอร์ดาวน์โหลด", on_open_dir),
-            pystray.MenuItem("คู่มือติดตั้ง Extension", on_open_guide),
-            pystray.Menu.SEPARATOR,
-            pystray.MenuItem(
-                "เปิดอัตโนมัติพร้อม Windows",
-                on_toggle_autostart,
-                checked=lambda item: get_autostart_enabled(),
-            ),
-            pystray.Menu.SEPARATOR,
-            pystray.MenuItem("ออกจาก XT Downloader", on_quit),
-        )
-
-        tray = pystray.Icon("XTDownloader", icon_img, "XT Downloader — พร้อมรับงานจาก Extension", menu)
-        tray.run()
-    except Exception:
-        # Fallback keep-alive if tray is unavailable
+    # Start System Tray Icon in background daemon thread (keeps running when window hides to tray!)
+    def start_tray() -> None:
         try:
-            while srv_thread.is_alive():
-                time.sleep(0.5)
-        except KeyboardInterrupt:
+            import pystray
+            from PIL import Image
+
+            logo_path = APP_DIR / "frontend" / "logo.png"
+            icon_img = (
+                Image.open(logo_path).convert("RGBA")
+                if logo_path.exists()
+                else Image.new("RGBA", (64, 64), (37, 99, 235, 255))
+            )
+
+            menu = pystray.Menu(
+                pystray.MenuItem("เปิดหน้าต่าง XT Downloader", lambda i, it: show_desktop_window(), default=True),
+                pystray.MenuItem("เปิดในเว็บเบราว์เซอร์", lambda i, it: webbrowser.open(APP_URL)),
+                pystray.MenuItem("เปิดโฟลเดอร์ดาวน์โหลด", lambda i, it: open_download_folder()),
+                pystray.MenuItem("คู่มือติดตั้ง Extension", lambda i, it: webbrowser.open(f"{APP_URL}/extension-guide")),
+                pystray.Menu.SEPARATOR,
+                pystray.MenuItem(
+                    "เปิดอัตโนมัติพร้อม Windows",
+                    lambda i, it: set_autostart(not get_autostart_enabled()),
+                    checked=lambda it: get_autostart_enabled(),
+                ),
+                pystray.Menu.SEPARATOR,
+                pystray.MenuItem("ออกจาก XT Downloader", lambda i, it: quit_all()),
+            )
+            tray = pystray.Icon("XTDownloader", icon_img, "XT Downloader — พร้อมรับงานจาก Extension", menu)
+            tray_ref["icon"] = tray
+            tray.run()
+        except Exception:
+            pass
+
+    tray_thread = threading.Thread(target=start_tray, daemon=True)
+    tray_thread.start()
+
+    # Launch True Native Windows Desktop Window (Edge WebView2 via pywebview)
+    if not browser_only:
+        try:
+            import webview
+
+            webview.settings["ALLOW_DOWNLOADS"] = True
+            webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
+
+            win_title = "XT Downloader"
+            storage_dir = DATA_DIR / "webview_profile"
+            storage_dir.mkdir(parents=True, exist_ok=True)
+
+            window = webview.create_window(
+                title=win_title,
+                url=DESKTOP_URL,
+                width=1180,
+                height=820,
+                min_size=(860, 620),
+                background_color="#000000",
+                hidden=minimized,
+            )
+            win_ref["window"] = window
+
+            # Minimize to System Tray on clicking X (like IDM) so Extension keeps downloading!
+            def on_closing():
+                if quitting.is_set():
+                    return True
+                try:
+                    window.hide()
+                except Exception:
+                    pass
+                return False
+
+            window.events.closing += on_closing
+
+            def on_shown():
+                threading.Thread(target=apply_windows_dark_titlebar_and_icon, args=(win_title,), daemon=True).start()
+
+            window.events.shown += on_shown
+            if not minimized:
+                threading.Thread(
+                    target=lambda: (time.sleep(0.5), apply_windows_dark_titlebar_and_icon(win_title)),
+                    daemon=True,
+                ).start()
+
+            webview.start(
+                gui="edgechromium",
+                private_mode=False,
+                storage_path=str(storage_dir),
+            )
+            # Clean exit after window.destroy()
             server.should_exit = True
+            tr = tray_ref.get("icon")
+            if tr is not None:
+                try:
+                    tr.stop()
+                except Exception:
+                    pass
+            return
+        except Exception:
+            # Graceful fallback to browser if WebView2 runtime is missing on an older Windows PC
+            if not minimized:
+                webbrowser.open(APP_URL)
+
+    # Browser fallback loop
+    if browser_only and not minimized:
+        webbrowser.open(APP_URL)
+    try:
+        while srv_thread.is_alive() and not quitting.is_set():
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        quit_all()
 
 
 if __name__ == "__main__":

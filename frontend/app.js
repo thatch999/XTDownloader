@@ -649,7 +649,11 @@
   let extPingTimer = null;
   let extPingAnswered = false;
 
+  const isDesktopWindow =
+    Boolean(window.pywebview) || new URLSearchParams(window.location.search).get("desktop") === "1";
+
   function detectPageBrowser() {
+    if (isDesktopWindow) return "desktop";
     const ua = navigator.userAgent || "";
     if (ua.includes("Firefox/")) return "firefox";
     if (ua.includes("Edg/")) return "edge";
@@ -657,17 +661,27 @@
     return "other";
   }
 
-  function applyExtensionStatusUI(installed, version = "", viaHeartbeatOnly = false) {
+  function formatBrowserLabel(code) {
+    if (!code) return "";
+    const map = { firefox: "Firefox", chrome: "Chrome", edge: "Edge" };
+    return map[code.toLowerCase()] || code;
+  }
+
+  function applyExtensionStatusUI(installed, version = "", viaHeartbeatOnly = false, remoteBrowser = "") {
     extInstalled = installed;
     extVersion = version;
+    const brLbl = formatBrowserLabel(remoteBrowser);
     if (extInstallBadge) {
       extInstallBadge.classList.remove("installed", "missing", "checking");
       if (installed) {
         extInstallBadge.classList.add("installed");
-        extInstallBadge.textContent = `● ติดตั้งแล้ว (v${version || "1.1.0"})`;
+        extInstallBadge.textContent =
+          isDesktopWindow && brLbl
+            ? `● เชื่อมต่อแล้ว (${brLbl} • v${version || "1.3.2"})`
+            : `● ติดตั้งแล้ว (v${version || "1.3.2"})`;
       } else {
         extInstallBadge.classList.add("missing");
-        extInstallBadge.textContent = "● ยังไม่ได้ติดตั้ง";
+        extInstallBadge.textContent = isDesktopWindow ? "● รอเชื่อมต่อ Extension" : "● ยังไม่ได้ติดตั้ง";
       }
     }
     if (extInstallBanner) {
@@ -680,14 +694,20 @@
       extModalStatus.classList.remove("installed", "missing", "checking");
       if (installed) {
         extModalStatus.classList.add("installed");
-        extModalStatus.textContent = viaHeartbeatOnly
-          ? `✅ ตรวจพบ XT Downloader Extension (v${version || "1.1.0"}) เชื่อมต่อแล้ว! (แนะนำเปิดแท็บ 'การกำหนดสิทธิ์และข้อมูล' ใน about:addons เพื่ออนุญาตให้จับวิดีโอบนทุกเว็บ)`
-          : `✅ ตรวจพบ XT Downloader Extension (v${version || "1.1.0"}) บนเบราว์เซอร์นี้แล้ว พร้อมใช้งานทันที!`;
+        if (isDesktopWindow && brLbl) {
+          extModalStatus.textContent = `✅ เชื่อมต่อกับ XT Downloader Extension บน ${brLbl} (v${version || "1.3.2"}) เรียบร้อย พร้อมรับงานโหลด 8 เธรด!`;
+        } else {
+          extModalStatus.textContent = viaHeartbeatOnly
+            ? `✅ ตรวจพบ XT Downloader Extension (v${version || "1.3.2"}) เชื่อมต่อแล้ว! (แนะนำเปิดแท็บ 'การกำหนดสิทธิ์และข้อมูล' ใน about:addons เพื่ออนุญาตให้จับวิดีโอบนทุกเว็บ)`
+            : `✅ ตรวจพบ XT Downloader Extension (v${version || "1.3.2"}) บนเบราว์เซอร์นี้แล้ว พร้อมใช้งานทันที!`;
+        }
       } else {
         extModalStatus.classList.add("missing");
         const isFirefox = detectPageBrowser() === "firefox";
-        extModalStatus.textContent = isFirefox
-          ? "🦊 ยังไม่พบสัญญาณจากส่วนขยาย — ให้ติดตั้งไฟล์ .XPI รุ่นใหม่ (v1.1.0) แล้วคลิกแท็บ 'การกำหนดสิทธิ์และข้อมูล' ใน about:addons เพื่อเปิดสิทธิ์เข้าถึงเว็บไซต์ จากนั้นกดเช็กอีกครั้ง"
+        extModalStatus.textContent = isDesktopWindow
+          ? "🧩 ติดตั้ง XT Downloader Extension ลงบน Firefox / Chrome / Edge แล้วเปิดเบราว์เซอร์ — หน้าต่างโปรแกรมนี้จะเชื่อมต่อให้อัตโนมัติทันที!"
+          : isFirefox
+          ? "🦊 ยังไม่พบสัญญาณจากส่วนขยาย — ให้ติดตั้งไฟล์ .XPI รุ่นใหม่แล้วคลิกแท็บ 'การกำหนดสิทธิ์และข้อมูล' ใน about:addons เพื่อเปิดสิทธิ์เข้าถึงเว็บไซต์ จากนั้นกดเช็กอีกครั้ง"
           : "⚠️ ยังไม่พบ XT Downloader Extension บนเบราว์เซอร์นี้ — ทำตาม 3 ขั้นตอนด้านล่างแล้วกดปุ่มเช็กได้เลย";
       }
     }
@@ -727,18 +747,18 @@
         applyExtensionStatusUI(true, fallbackVer, false);
         return;
       }
-      // Fallback: check local server heartbeat from extension background script (chrome.alarms + tab wake)
+      // Fallback: check local server heartbeat from extension background script (cross-browser in Desktop App!)
       try {
         const res = await fetch("/api/ext/status");
         const st = await res.json();
         const pageBrowser = detectPageBrowser();
-        if (st && st.connected && (!st.browser || st.browser === pageBrowser)) {
-          applyExtensionStatusUI(true, st.version || "1.3.2", true);
+        if (st && st.connected && (isDesktopWindow || !st.browser || st.browser === pageBrowser)) {
+          applyExtensionStatusUI(true, st.version || "1.3.2", true, st.browser || "");
           return;
         }
       } catch {}
       applyExtensionStatusUI(false, "", false);
-    }, 600);
+    }, isDesktopWindow ? 120 : 600);
   }
 
   function handleExtPong(version) {
