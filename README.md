@@ -1,23 +1,38 @@
-# XT Downloader v4.3
+# XT Downloader v4.6.0
 
-เครื่องมือดาวน์โหลดสื่อความเร็วสูงและสตูดิโอจัดการเสียง / วิดีโอครบวงจร (Local Windows App — ทำงานบนเครื่อง 100%)
+![Latest Release](https://img.shields.io/github/v/release/thatch999/XTDownloader?style=flat-square&color=2563eb&label=Latest%20Release)
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6?style=flat-square)
+
+โปรแกรม Windows Desktop สำหรับดาวน์โหลดสื่อความเร็วสูงและสตูดิโอจัดการเสียง / วิดีโอครบวงจร (ทำงานบนเครื่องของคุณ 100%)
 
 ## ฟีเจอร์หลัก
+- **หน้าต่างโปรแกรม Windows 11 แท้ๆ (`XTDownloader.exe`):** Frameless Custom Title Bar ลากย้ายหน้าต่างได้, มุมโค้ง Windows 11, แถบเมนูซ้ายแนวตั้งแบบ WinUI 3, พื้นที่ทำงานเต็มกรอบ 100%, Status Bar + Terminal Log Drawer ด้านล่าง, และย่อลง **System Tray** พร้อมแจ้งเตือน Windows Toast เมื่อกด `✕`
+- **หน้าต่าง Splash ตรวจเวอร์ชัน & อัปเดตอัตโนมัติ:** เช็กเวอร์ชันจาก GitHub Releases ตอนเปิดโปรแกรมครั้งแรก พร้อมปุ่มอัปเดตแพตช์ (~1 MB, ตรวจ SHA-256) และปุ่มอัปเดต `yt-dlp` ใน 1 คลิก
 - **ดาวน์โหลดสื่อหลายแพลตฟอร์ม:** YouTube / Shorts, X (Twitter), Facebook & Reels, Instagram Reels, TikTok (ไร้ลายน้ำ) รองรับ MP4 ทุกความละเอียดและ MP3 สูงสุด 320 kbps
-- **XT Downloader Extension (Chrome / Edge / Brave / Firefox):** จับวิดีโอและสตรีมเว็บหนังทั่วไป (MP4, HLS/M3U8, `<iframe>` player), ล้างหัวไฟล์ภาพปลอม (WEBP/PNG-wrapped TS) อัตโนมัติ, โหลดเร็ว 8 เธรดพร้อมหลอดแสดงผลแยกเธรดสไตล์ IDM
+- **XT Downloader Extension (Chrome / Edge / Brave / Firefox):** จับวิดีโอและสตรีมเว็บหนังทั่วไป (MP4, HLS/M3U8, `<iframe>` player), เมนูเลือกความละเอียดเรียงหมายเลขสไตล์ IDM, ล้างหัวไฟล์ภาพปลอม (WEBP/PNG-wrapped TS) อัตโนมัติ, โหลดเร็ว 8 เธรดพร้อมหลอดแสดงผลแยกเธรดสไตล์ IDM
 - **ถอดเสียงเพลง AI (Demucs v4):** แยกเสียงร้อง กลอง เบส กีตาร์ เปียโน 6 แทร็ก (รองรับ NVIDIA GPU CUDA & CPU)
 - **แปลง VDO เป็น MP3** และ **ตัดต่อเสียง (Audio Editor):** Waveform แบบโต้ตอบ ตัดช่วง Fade In/Out ปรับความดัง/ความเร็ว และรวมไฟล์
 - **พากย์ไทย & ซับไทย AI:** ถอดเสียงด้วย `faster-whisper`, แปลด้วย Gemini / OpenRouter / LM Studio / OpenAI / Google Translate พร้อม Custom Prompt, พากย์เสียงไทย `edge-tts` และส่งออกไฟล์ Dual-Audio `.MKV` / `.MP4`
-- **ตัวติดตั้ง `.exe` เบาพิเศษ (~35 MB) + ศูนย์จัดการส่วนเสริม (Add-on Manager) + ระบบเช็กและอัปเดตอัตโนมัติ** ผ่าน GitHub Releases
+- **ตัวติดตั้ง `.exe` เบาพิเศษ (~38 MB) + ศูนย์จัดการส่วนเสริม (Add-on Manager):** ดาวน์โหลดส่วนเสริมขนาดใหญ่ (FFmpeg, AI พากย์ไทย, Demucs CPU/GPU) เฉพาะฟีเจอร์ที่ต้องการใช้งาน
+- **สลับธีม 1 คลิก:** ธีมมืด (ดำ-ขาว-น้ำเงิน) และธีมปิกาจู (ดำ-เหลือง-ฟ้า พร้อมสติกเกอร์ PNG)
 
 ## วิธีใช้งาน (Windows Portable `.exe`)
-1. ดาวน์โหลด **`XT_Downloader_Portable_*.zip`** จากหน้า [Releases](https://github.com/thatch999/XTDownloader/releases)
-2. แตกไฟล์แล้วดับเบิลคลิก **`XTDownloader.exe`** (รันเงียบๆ ที่ System Tray มุมขวาล่าง)
-3. กดปุ่ม **`🧩 ส่วนเสริม & อัปเดต`** ด้านบนขวา เพื่อดาวน์โหลดส่วนเสริมที่ต้องการ (FFmpeg / AI พากย์ไทย / Demucs) และเช็กอัปเดตเวอร์ชันใหม่ได้ทันที
+1. ดาวน์โหลด **`XT_Downloader_Portable_4.6.0.zip`** จากหน้า [Releases](https://github.com/thatch999/XTDownloader/releases)
+2. แตกไฟล์แล้วดับเบิลคลิก **`XTDownloader.exe`** (เปิดหน้า Splash ตรวจเวอร์ชันแล้วเข้าสู่หน้าต่างโปรแกรม Windows ทันที)
+3. กดปุ่ม **`🧩 ส่วนเสริม & อัปเดต`** ที่แถบด้านซ้าย เพื่อดาวน์โหลดส่วนเสริมที่ต้องการ (FFmpeg / AI พากย์ไทย / Demucs) และเช็กอัปเดตเวอร์ชันใหม่ได้ทันที
 
-## วิธีรันจากซอร์สโค้ด (สำหรับนักพัฒนา)
+## วิธีรันจากซอร์สโค้ด (สำหรับนักพัฒนา / ตัวเต็มในเครื่อง)
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\pip install -r requirements.txt
-.\start.bat
+.\start_desktop.bat
 ```
+*(หรือรัน `.\start.bat` หากต้องการเปิดผ่านเว็บเบราว์เซอร์พร้อมหน้าต่าง CMD Log)*
+
+---
+
+## ประวัติเวอร์ชัน (Changelog)
+- **v4.6.0:** เพิ่มหน้าต่าง Splash ตรวจเวอร์ชันและอัปเดตตอนเปิดโปรแกรม, เพิ่ม Windows Toast Notification เมื่อกด `✕` ย่อลง System Tray (แสดงหัวข้อ `XT Downloader`), และเพิ่ม `start_desktop.bat`
+- **v4.5.0:** เปลี่ยนโฉมเป็น Windows 11 Native Desktop Shell (Frameless Title Bar + ปุ่ม `— ☐ ✕` + Sidebar ซ้ายแบบ WinUI 3 + Status Bar + Terminal Drawer + ปิดคลิกขวาแบบเว็บ)
+- **v4.4.0:** เปิดเป็นหน้าต่างโปรแกรม Windows แท้ๆ ด้วย `pywebview` (WebView2) + Dark Title Bar + เช็กสถานะ Extension ข้ามเบราว์เซอร์
+- **v4.3.0:** เปิดตัวโปรแกรม `XTDownloader.exe` แบบเบาพิเศษ + ศูนย์จัดการส่วนเสริม (Add-on Manager) + ระบบ Auto-Updater ผ่าน GitHub Releases
