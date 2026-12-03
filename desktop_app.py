@@ -81,8 +81,8 @@ def open_download_folder() -> None:
         pass
 
 
-def apply_windows_dark_titlebar_and_icon(window_title: str) -> None:
-    """Apply Windows 10/11 Immersive Dark Title Bar and XT .ico icon to the native window."""
+def apply_windows_chrome_and_icon(window_title: str) -> None:
+    """Apply Windows 11 native rounded corners, dark frame, and glossy XT .ico on Taskbar."""
     if sys.platform != "win32":
         return
     try:
@@ -99,12 +99,16 @@ def apply_windows_dark_titlebar_and_icon(window_title: str) -> None:
         if not hwnd:
             return
 
-        # 1. Enable Windows 10/11 Immersive Dark Title Bar (attr 20 on Win10 2004+/Win11, attr 19 fallback)
+        # 1. Windows 10/11 Immersive Dark Mode
         dark = ctypes.c_int(1)
         dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark), ctypes.sizeof(dark))
         dwmapi.DwmSetWindowAttribute(hwnd, 19, ctypes.byref(dark), ctypes.sizeof(dark))
 
-        # 2. Apply glossy XT .ico to Title Bar + Windows Taskbar
+        # 2. Windows 11 Native Rounded Corners on Frameless Window (DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2)
+        round_pref = ctypes.c_int(2)
+        dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(round_pref), ctypes.sizeof(round_pref))
+
+        # 3. Apply glossy XT .ico to Windows Taskbar & Alt-Tab switcher
         if ico_path.exists():
             IMAGE_ICON = 1
             LR_LOADFROMFILE = 0x0010
@@ -120,6 +124,63 @@ def apply_windows_dark_titlebar_and_icon(window_title: str) -> None:
                 user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, hicon_small)
     except Exception:
         pass
+
+
+class DesktopBridgeApi:
+    """JS-to-Windows native window controls exposed via window.pywebview.api."""
+
+    def __init__(self, win_ref: dict, quit_fn) -> None:
+        self._win_ref = win_ref
+        self._quit_fn = quit_fn
+        self._maximized = False
+
+    def minimize(self) -> bool:
+        w = self._win_ref.get("window")
+        if w is not None:
+            try:
+                w.minimize()
+                return True
+            except Exception:
+                pass
+        return False
+
+    def toggle_maximize(self) -> bool:
+        w = self._win_ref.get("window")
+        if w is not None:
+            try:
+                if self._maximized:
+                    w.restore()
+                    self._maximized = False
+                else:
+                    w.maximize()
+                    self._maximized = True
+                return self._maximized
+            except Exception:
+                pass
+        return False
+
+    def close_to_tray(self) -> bool:
+        w = self._win_ref.get("window")
+        if w is not None:
+            try:
+                w.hide()
+                return True
+            except Exception:
+                pass
+        return False
+
+    def open_external(self, url: str) -> bool:
+        if url and url.startswith(("http://", "https://")):
+            webbrowser.open(url)
+            return True
+        if url and url.startswith("/"):
+            webbrowser.open(f"{APP_URL}{url}")
+            return True
+        return False
+
+    def quit_app(self) -> bool:
+        self._quit_fn()
+        return True
 
 
 def main() -> None:
@@ -168,7 +229,6 @@ def main() -> None:
         else:
             webbrowser.open(APP_URL)
 
-    # Register hook so double-clicking XTDownloader.exe again wakes this exact native window
     main_mod.DESKTOP_SHOW_CALLBACK = show_desktop_window
 
     def quit_all() -> None:
@@ -187,7 +247,6 @@ def main() -> None:
             except Exception:
                 pass
 
-    # Start System Tray Icon in background daemon thread (keeps running when window hides to tray!)
     def start_tray() -> None:
         try:
             import pystray
@@ -223,7 +282,7 @@ def main() -> None:
     tray_thread = threading.Thread(target=start_tray, daemon=True)
     tray_thread.start()
 
-    # Launch True Native Windows Desktop Window (Edge WebView2 via pywebview)
+    # Launch True Frameless Windows 11 Desktop App (Edge WebView2)
     if not browser_only:
         try:
             import webview
@@ -234,19 +293,23 @@ def main() -> None:
             win_title = "XT Downloader"
             storage_dir = DATA_DIR / "webview_profile"
             storage_dir.mkdir(parents=True, exist_ok=True)
+            js_api = DesktopBridgeApi(win_ref, quit_all)
 
             window = webview.create_window(
                 title=win_title,
                 url=DESKTOP_URL,
-                width=1180,
+                width=1240,
                 height=820,
-                min_size=(860, 620),
-                background_color="#000000",
+                min_size=(940, 620),
+                background_color="#050507",
+                frameless=True,
+                easy_drag=False,
+                resizable=True,
                 hidden=minimized,
+                js_api=js_api,
             )
             win_ref["window"] = window
 
-            # Minimize to System Tray on clicking X (like IDM) so Extension keeps downloading!
             def on_closing():
                 if quitting.is_set():
                     return True
@@ -259,12 +322,12 @@ def main() -> None:
             window.events.closing += on_closing
 
             def on_shown():
-                threading.Thread(target=apply_windows_dark_titlebar_and_icon, args=(win_title,), daemon=True).start()
+                threading.Thread(target=apply_windows_chrome_and_icon, args=(win_title,), daemon=True).start()
 
             window.events.shown += on_shown
             if not minimized:
                 threading.Thread(
-                    target=lambda: (time.sleep(0.5), apply_windows_dark_titlebar_and_icon(win_title)),
+                    target=lambda: (time.sleep(0.45), apply_windows_chrome_and_icon(win_title)),
                     daemon=True,
                 ).start()
 
@@ -273,7 +336,6 @@ def main() -> None:
                 private_mode=False,
                 storage_path=str(storage_dir),
             )
-            # Clean exit after window.destroy()
             server.should_exit = True
             tr = tray_ref.get("icon")
             if tr is not None:
@@ -283,11 +345,9 @@ def main() -> None:
                     pass
             return
         except Exception:
-            # Graceful fallback to browser if WebView2 runtime is missing on an older Windows PC
             if not minimized:
                 webbrowser.open(APP_URL)
 
-    # Browser fallback loop
     if browser_only and not minimized:
         webbrowser.open(APP_URL)
     try:
