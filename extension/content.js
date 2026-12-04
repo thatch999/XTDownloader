@@ -10,6 +10,8 @@
   let cachedItems = [];
   let cachedPageTitle = "";
   let cachedProbing = false;
+  let cachedProbeError = "";
+  let probePollTimer = null;
 
   function formatBytes(bytes) {
     if (!bytes || bytes <= 0) return "";
@@ -85,7 +87,17 @@
           cachedItems = resp.items || [];
           cachedPageTitle = resp.pageTitle || document.title || "";
           cachedProbing = Boolean(resp.probing);
+          cachedProbeError = resp.probeError || "";
           updateCountChip();
+          if (cachedProbing && menuEl && !menuEl.classList.contains("xt-hidden")) {
+            if (probePollTimer) clearTimeout(probePollTimer);
+            probePollTimer = setTimeout(() => {
+              probePollTimer = null;
+              if (menuEl && !menuEl.classList.contains("xt-hidden") && cachedProbing) {
+                fetchTabMedia(false).then(renderDropdownItems);
+              }
+            }, 1200);
+          }
           resolve(resp);
         });
       } catch {
@@ -215,6 +227,18 @@
       const hint = document.createElement("div");
       hint.style.cssText = "padding:6px 12px;font-size:12px;color:#93c5fd;border-bottom:1px solid rgba(255,255,255,0.06);";
       hint.textContent = "⏳ กำลังดึงรายการความละเอียดวิดีโอ (4K / 1080p / 720p)...";
+      streamListEl.appendChild(hint);
+      if (probePollTimer) clearTimeout(probePollTimer);
+      probePollTimer = setTimeout(() => {
+        probePollTimer = null;
+        if (menuEl && !menuEl.classList.contains("xt-hidden") && cachedProbing) {
+          fetchTabMedia(false).then(renderDropdownItems);
+        }
+      }, 1200);
+    } else if (cachedProbeError) {
+      const hint = document.createElement("div");
+      hint.style.cssText = "padding:6px 12px;font-size:12px;color:#fbbf24;border-bottom:1px solid rgba(255,255,255,0.06);";
+      hint.textContent = `⚠️ ${cachedProbeError}`;
       streamListEl.appendChild(hint);
     }
     const items = buildFallbackMediaList(activeVideo).slice(0, 10);

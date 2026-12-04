@@ -509,7 +509,7 @@ async function probeSocialPageQualities(tabId, pageUrl, fallbackTitle, socialLab
     if (!data || !Array.isArray(data.video_qualities)) return;
 
     const realTitle = data.title || fallbackTitle || "Video";
-    const durStr = data.duration && data.duration !== "--:--" ? data.duration : "";
+    const durStr = data.duration_str && data.duration_str !== "--:--" ? data.duration_str : "";
     const specificQualities = data.video_qualities.filter((q) => q && q.id && q.id !== "best");
     const built = [];
 
@@ -547,24 +547,31 @@ async function probeSocialPageQualities(tabId, pageUrl, fallbackTitle, socialLab
       });
     }
 
-    socialInfoCache.set(pageUrl, { ts: Date.now(), items: built, title: realTitle });
+    socialInfoCache.set(pageUrl, { ts: Date.now(), items: built, title: realTitle, failed: false });
     if (socialInfoCache.size > 40) {
       const firstKey = socialInfoCache.keys().next().value;
       if (firstKey) socialInfoCache.delete(firstKey);
     }
 
     updateBadge(tabId);
+  } catch (err) {
+    // Cache short failure (8s) so UI stops spinning and shows clear offline/error hint instead of hanging
+    socialInfoCache.set(pageUrl, {
+      ts: Date.now(),
+      items: [],
+      title: fallbackTitle || "Video",
+      failed: true,
+      error: "กรุณาเปิดโปรแกรม XT Downloader ก่อน แล้วกด 🔄 รีเฟรช",
+    });
+  } finally {
+    socialProbing.delete(pageUrl);
     try {
       chrome.tabs
         .sendMessage(tabId, {
           type: "MEDIA_FOUND",
-          count: built.length,
         })
         .catch(() => {});
     } catch {}
-  } catch {
-  } finally {
-    socialProbing.delete(pageUrl);
   }
 }
 
@@ -671,13 +678,30 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
         const social = detectSocialPage(pageUrl);
         let probing = false;
+        let probeError = "";
         if (social) {
           if (msg.forceRefresh) {
             socialInfoCache.delete(pageUrl);
           }
           const cached = socialInfoCache.get(pageUrl);
-          if (cached && Date.now() - cached.ts < 10 * 60 * 1000 && cached.items.length > 0) {
-            items.push(...cached.items);
+          const ttl = cached?.failed ? 8 * 1000 : 10 * 60 * 1000;
+          if (cached && Date.now() - cached.ts < ttl) {
+            if (cached.items.length > 0) {
+              items.push(...cached.items);
+            } else {
+              probeError = cached.error || "";
+              items.push({
+                url: pageUrl,
+                kind: "page",
+                badge: social.label,
+                quality: "best",
+                size: 0,
+                title: pageTitle || tab?.title || "Video",
+                referer: pageUrl,
+                origin: "",
+                isSocialPage: true,
+              });
+            }
           } else {
             probing = true;
             probeSocialPageQualities(tabId, pageUrl, pageTitle || tab?.title || "Video", social.label, Boolean(msg.forceRefresh));
@@ -695,7 +719,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           }
         }
         items.push(...sortMediaItems(sniffed));
-        sendResponse({ items, pageUrl, pageTitle, probing });
+        sendResponse({ items, pageUrl, pageTitle, probing, probeError });
         return;
       }
 
