@@ -9,6 +9,7 @@
   let streamListEl = null;
   let cachedItems = [];
   let cachedPageTitle = "";
+  let cachedProbing = false;
 
   function formatBytes(bytes) {
     if (!bytes || bytes <= 0) return "";
@@ -73,21 +74,22 @@
     return best;
   }
 
-  function fetchTabMedia() {
+  function fetchTabMedia(forceRefresh = false) {
     return new Promise((resolve) => {
       try {
-        chrome.runtime.sendMessage({ type: "GET_TAB_MEDIA" }, (resp) => {
+        chrome.runtime.sendMessage({ type: "GET_TAB_MEDIA", forceRefresh }, (resp) => {
           if (chrome.runtime.lastError || !resp) {
-            resolve({ items: [], pageTitle: document.title || "" });
+            resolve({ items: [], pageTitle: document.title || "", probing: false });
             return;
           }
           cachedItems = resp.items || [];
           cachedPageTitle = resp.pageTitle || document.title || "";
+          cachedProbing = Boolean(resp.probing);
           updateCountChip();
           resolve(resp);
         });
       } catch {
-        resolve({ items: [], pageTitle: document.title || "" });
+        resolve({ items: [], pageTitle: document.title || "", probing: false });
       }
     });
   }
@@ -144,7 +146,7 @@
           url: item.url,
           title: fullTitle,
           mode,
-          quality: "best",
+          quality: mode === "mp3" ? "320" : item.quality || "best",
           kind: item.kind,
           referer: item.referer || location.href,
           origin: item.origin || location.origin,
@@ -209,6 +211,12 @@
   function renderDropdownItems() {
     if (!streamListEl) return;
     streamListEl.innerHTML = "";
+    if (cachedProbing) {
+      const hint = document.createElement("div");
+      hint.style.cssText = "padding:6px 12px;font-size:12px;color:#93c5fd;border-bottom:1px solid rgba(255,255,255,0.06);";
+      hint.textContent = "⏳ กำลังดึงรายการความละเอียดวิดีโอ (4K / 1080p / 720p)...";
+      streamListEl.appendChild(hint);
+    }
     const items = buildFallbackMediaList(activeVideo).slice(0, 10);
     const videoDurFallback = getActiveVideoDurationStr();
 
@@ -362,7 +370,7 @@
     refreshBtn.addEventListener("click", async (e) => {
       e.stopPropagation();
       refreshBtn.textContent = "⏳...";
-      await fetchTabMedia();
+      await fetchTabMedia(true);
       renderDropdownItems();
       refreshBtn.textContent = "🔄 รีเฟรช";
     });

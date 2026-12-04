@@ -4,6 +4,8 @@ const SERVER_BASE = "http://127.0.0.1:8000";
 const tabMedia = new Map(); // tabId -> Map<url, item>
 const reqHeadersCache = new Map(); // requestId -> { referer, origin, ts }
 const probedHlsUrls = new Set(); // avoid re-probing the same M3U8 URL repeatedly
+const socialInfoCache = new Map(); // url -> { ts, items, title }
+const socialProbing = new Set(); // urls currently being probed via /api/info
 
 const EXT_VERSION =
   (typeof chrome !== "undefined" &&
@@ -490,6 +492,82 @@ async function probeHlsViaBackend(tabId, baseItem) {
   } catch {}
 }
 
+async function probeSocialPageQualities(tabId, pageUrl, fallbackTitle, socialLabel, force = false) {
+  if (!pageUrl) return;
+  const cached = socialInfoCache.get(pageUrl);
+  if (!force && cached && Date.now() - cached.ts < 10 * 60 * 1000) return;
+  if (socialProbing.has(pageUrl)) return;
+  socialProbing.add(pageUrl);
+  try {
+    const resp = await fetch(`${SERVER_BASE}/api/info`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: pageUrl, allow_generic: false }),
+    });
+    if (!resp.ok) return;
+    const data = await resp.json().catch(() => null);
+    if (!data || !Array.isArray(data.video_qualities)) return;
+
+    const realTitle = data.title || fallbackTitle || "Video";
+    const durStr = data.duration && data.duration !== "--:--" ? data.duration : "";
+    const specificQualities = data.video_qualities.filter((q) => q && q.id && q.id !== "best");
+    const built = [];
+
+    if (specificQualities.length > 0) {
+      specificQualities.slice(0, 8).forEach((q) => {
+        built.push({
+          url: pageUrl,
+          kind: "page",
+          badge: socialLabel || "Video",
+          quality: String(q.id),
+          qualityLabel: q.label || `${q.id}p`,
+          estSizeStr: q.filesize || "",
+          durationStr: durStr,
+          size: 0,
+          title: realTitle,
+          referer: pageUrl,
+          origin: "",
+          isSocialPage: true,
+        });
+      });
+    } else {
+      built.push({
+        url: pageUrl,
+        kind: "page",
+        badge: socialLabel || "Video",
+        quality: "best",
+        qualityLabel: "Best HD",
+        estSizeStr: "",
+        durationStr: durStr,
+        size: 0,
+        title: realTitle,
+        referer: pageUrl,
+        origin: "",
+        isSocialPage: true,
+      });
+    }
+
+    socialInfoCache.set(pageUrl, { ts: Date.now(), items: built, title: realTitle });
+    if (socialInfoCache.size > 40) {
+      const firstKey = socialInfoCache.keys().next().value;
+      if (firstKey) socialInfoCache.delete(firstKey);
+    }
+
+    updateBadge(tabId);
+    try {
+      chrome.tabs
+        .sendMessage(tabId, {
+          type: "MEDIA_FOUND",
+          count: built.length,
+        })
+        .catch(() => {});
+    } catch {}
+  } catch {
+  } finally {
+    socialProbing.delete(pageUrl);
+  }
+}
+
 // Reset sniffed list on top-level URL navigation & wake heartbeat on XT Downloader tab load
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   const curUrl = changeInfo.url || tab?.url || "";
@@ -507,8 +585,18 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
       chrome.storage.session.remove(`tab_${tabId}`).catch(() => {});
     }
     updateBadge(tabId);
+    const social = detectSocialPage(changeInfo.url);
+    if (social) {
+      const cleanTitle = (tab?.title || "Video").replace(/\s+[-|•]\s+[^-|•]+$/, "").trim();
+      probeSocialPageQualities(tabId, changeInfo.url, cleanTitle, social.label, false);
+    }
   } else if (changeInfo.status === "complete") {
     updateBadge(tabId);
+    const social = detectSocialPage(curUrl);
+    if (social) {
+      const cleanTitle = (tab?.title || "Video").replace(/\s+[-|•]\s+[^-|•]+$/, "").trim();
+      probeSocialPageQualities(tabId, curUrl, cleanTitle, social.label, false);
+    }
   }
 });
 
@@ -582,20 +670,32 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const items = [];
 
         const social = detectSocialPage(pageUrl);
+        let probing = false;
         if (social) {
-          items.push({
-            url: pageUrl,
-            kind: "page",
-            badge: social.label,
-            size: 0,
-            title: pageTitle || tab?.title || "Video",
-            referer: pageUrl,
-            origin: "",
-            isSocialPage: true,
-          });
+          if (msg.forceRefresh) {
+            socialInfoCache.delete(pageUrl);
+          }
+          const cached = socialInfoCache.get(pageUrl);
+          if (cached && Date.now() - cached.ts < 10 * 60 * 1000 && cached.items.length > 0) {
+            items.push(...cached.items);
+          } else {
+            probing = true;
+            probeSocialPageQualities(tabId, pageUrl, pageTitle || tab?.title || "Video", social.label, Boolean(msg.forceRefresh));
+            items.push({
+              url: pageUrl,
+              kind: "page",
+              badge: social.label,
+              quality: "best",
+              size: 0,
+              title: pageTitle || tab?.title || "Video",
+              referer: pageUrl,
+              origin: "",
+              isSocialPage: true,
+            });
+          }
         }
         items.push(...sortMediaItems(sniffed));
-        sendResponse({ items, pageUrl, pageTitle });
+        sendResponse({ items, pageUrl, pageTitle, probing });
         return;
       }
 

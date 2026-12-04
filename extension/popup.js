@@ -46,7 +46,7 @@
 
       const badge = document.createElement("span");
       badge.className = "type-badge";
-      badge.textContent = item.badge || item.kind.toUpperCase();
+      badge.textContent = item.qualityLabel || item.badge || item.kind.toUpperCase();
 
       const title = document.createElement("div");
       title.className = "media-title";
@@ -57,8 +57,12 @@
 
       const sub = document.createElement("div");
       sub.className = "media-sub";
-      const sz = formatBytes(item.size);
-      sub.textContent = sz ? `${sz} • ${item.url}` : item.url;
+      const sz = item.estSizeStr || formatBytes(item.size);
+      const metaParts = [];
+      if (item.durationStr) metaParts.push(item.durationStr);
+      if (sz) metaParts.push(`~${sz}`);
+      metaParts.push(item.url);
+      sub.textContent = metaParts.join(" • ");
 
       const acts = document.createElement("div");
       acts.className = "media-actions";
@@ -111,7 +115,7 @@
           url: item.url,
           title: item.title,
           mode,
-          quality: "best",
+          quality: mode === "mp3" ? "320" : item.quality || "best",
           kind: item.kind,
           referer: item.referer || activeTab?.url || "",
           origin: item.origin || "",
