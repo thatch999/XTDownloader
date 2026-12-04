@@ -214,6 +214,9 @@
         if (entry.seq && entry.seq <= lastLogSeq) return;
         if (entry.seq) lastLogSeq = entry.seq;
         appendCmdLine(entry.time || "--:--:--", entry.tag || "LOG", entry.message || "", entry.level || "info");
+        if (String(entry.tag || "").toUpperCase() === "XT-EXT" && typeof window._xtPollIdmQueueNow === "function") {
+          window._xtPollIdmQueueNow();
+        }
       } catch {}
     };
     es.onerror = () => {
@@ -892,10 +895,14 @@
 
   // Auto-check extension installation on page load & when user switches back to tab
   checkExtensionInstalled(false);
-  window.addEventListener("focus", () => checkExtensionInstalled(false));
+  window.addEventListener("focus", () => {
+    checkExtensionInstalled(false);
+    pollIdmQueue();
+  });
 
   const idmDetailsOpenMap = new Map();
   let idmPollTimer = null;
+  let idmPollInFlight = false;
 
   function renderIdmQueue(data) {
     if (!idmQueueList) return;
@@ -910,6 +917,7 @@
       idmQueueEmpty.classList.remove("hidden");
       idmQueueList.classList.add("hidden");
       idmQueueList.innerHTML = "";
+      scheduleNextIdmPoll(1200);
       return;
     }
     idmQueueEmpty.classList.add("hidden");
@@ -1107,8 +1115,8 @@
       idmQueueList.appendChild(li);
     });
 
-    // Adaptive polling: 600ms while downloading so IDM bars animate smoothly, 1800ms when idle
-    scheduleNextIdmPoll(hasActive ? 600 : 1800);
+    // Adaptive polling: 500ms while downloading so IDM bars animate smoothly, 1500ms when idle
+    scheduleNextIdmPoll(hasActive ? 500 : 1500);
   }
 
   function scheduleNextIdmPoll(delayMs) {
@@ -1117,12 +1125,20 @@
   }
 
   function pollIdmQueue() {
-    if (!idmQueueList) return;
-    fetch("/api/ext/queue")
+    if (!idmQueueList || idmPollInFlight) return;
+    idmPollInFlight = true;
+    fetch("/api/ext/queue", { cache: "no-store" })
       .then((r) => r.json())
-      .then(renderIdmQueue)
-      .catch(() => scheduleNextIdmPoll(2000));
+      .then((data) => {
+        idmPollInFlight = false;
+        renderIdmQueue(data);
+      })
+      .catch(() => {
+        idmPollInFlight = false;
+        scheduleNextIdmPoll(1500);
+      });
   }
+  window._xtPollIdmQueueNow = pollIdmQueue;
 
   if (idmQueueList) {
     pollIdmQueue();
