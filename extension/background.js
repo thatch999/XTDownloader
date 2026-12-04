@@ -730,9 +730,24 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
 
       if (msg.type === "OPEN_IN_WEBAPP") {
-        const targetUrl = `${SERVER_BASE}/?url=${encodeURIComponent(msg.url || "")}`;
+        const videoUrl = msg.url || "";
+        // First try bringing up the native Windows XT Downloader Desktop App
+        try {
+          const resp = await fetch(`${SERVER_BASE}/api/desktop/show`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ url: videoUrl }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (resp.ok && data && data.shown) {
+            sendResponse({ ok: true, desktop: true });
+            return;
+          }
+        } catch {}
+        // Fallback to browser tab only if running browser-only mode
+        const targetUrl = `${SERVER_BASE}/?url=${encodeURIComponent(videoUrl)}`;
         await chrome.tabs.create({ url: targetUrl });
-        sendResponse({ ok: true });
+        sendResponse({ ok: true, desktop: false });
         return;
       }
 

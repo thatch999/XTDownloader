@@ -372,16 +372,48 @@ def main() -> None:
             break
         time.sleep(0.12)
 
-    def show_desktop_window() -> None:
+    def _bring_window_to_front(title: str = "XT Downloader") -> None:
+        if sys.platform != "win32":
+            return
+        try:
+            user32 = ctypes.windll.user32
+            hwnd = user32.FindWindowW(None, title)
+            if hwnd:
+                # SW_RESTORE = 9; briefly toggle TOPMOST so Windows brings it above Chrome
+                user32.ShowWindow(hwnd, 9)
+                user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002)
+                user32.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x0001 | 0x0002)
+                user32.SetForegroundWindow(hwnd)
+        except Exception:
+            pass
+
+    def show_desktop_window(url: str = "") -> None:
         w = win_ref.get("window")
         if w is not None:
             try:
                 w.show()
                 w.restore()
+                threading.Thread(target=_bring_window_to_front, daemon=True).start()
+                if url:
+                    import json as _json
+
+                    safe_url = _json.dumps(url)
+                    js = (
+                        "(() => {"
+                        "const tabBtn = document.querySelector('[data-tab=\"downloader\"]'); if (tabBtn) tabBtn.click();"
+                        f"const inp = document.getElementById('url-input'); if (inp) {{ inp.value = {safe_url}; inp.dispatchEvent(new Event('input', {{ bubbles: true }})); }}"
+                        "const btn = document.getElementById('analyze-btn'); if (btn) btn.click();"
+                        "})();"
+                    )
+                    threading.Thread(
+                        target=lambda: (time.sleep(0.15), w.evaluate_js(js)),
+                        daemon=True,
+                    ).start()
             except Exception:
                 pass
         else:
-            webbrowser.open(APP_URL)
+            target = f"{APP_URL}/?url={url}" if url else APP_URL
+            webbrowser.open(target)
 
     main_mod.DESKTOP_SHOW_CALLBACK = show_desktop_window
 

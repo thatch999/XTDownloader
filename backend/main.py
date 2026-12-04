@@ -1392,12 +1392,23 @@ def api_update_ytdlp():
 DESKTOP_SHOW_CALLBACK = None
 
 
+class DesktopShowRequest(BaseModel):
+    url: str = ""
+
+
 @app.post("/api/desktop/show")
-def api_desktop_show():
+def api_desktop_show(payload: DesktopShowRequest | None = None):
+    url = (payload.url or "").strip() if payload else ""
     if callable(DESKTOP_SHOW_CALLBACK):
         try:
-            DESKTOP_SHOW_CALLBACK()
+            DESKTOP_SHOW_CALLBACK(url)
             return {"ok": True, "shown": True}
+        except TypeError:
+            try:
+                DESKTOP_SHOW_CALLBACK()
+                return {"ok": True, "shown": True}
+            except Exception:
+                pass
         except Exception:
             pass
     return {"ok": False, "shown": False}
