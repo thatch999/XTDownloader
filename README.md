@@ -1,4 +1,4 @@
-# XT Downloader v4.6.0
+# XT Downloader v4.6.1
 
 ![Latest Release](https://img.shields.io/github/v/release/thatch999/XTDownloader?style=flat-square&color=2563eb&label=Latest%20Release)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6?style=flat-square)
@@ -17,7 +17,7 @@
 - **สลับธีม 1 คลิก:** ธีมมืด (ดำ-ขาว-น้ำเงิน) และธีมปิกาจู (ดำ-เหลือง-ฟ้า พร้อมสติกเกอร์ PNG)
 
 ## วิธีใช้งาน (Windows Portable `.exe`)
-1. ดาวน์โหลด **`XT_Downloader_Portable_4.6.0.zip`** จากหน้า [Releases](https://github.com/thatch999/XTDownloader/releases)
+1. ดาวน์โหลด **`XT_Downloader_Portable_4.6.1.zip`** จากหน้า [Releases](https://github.com/thatch999/XTDownloader/releases)
 2. แตกไฟล์แล้วดับเบิลคลิก **`XTDownloader.exe`** (เปิดหน้า Splash ตรวจเวอร์ชันแล้วเข้าสู่หน้าต่างโปรแกรม Windows ทันที)
 3. กดปุ่ม **`🧩 ส่วนเสริม & อัปเดต`** ที่แถบด้านซ้าย เพื่อดาวน์โหลดส่วนเสริมที่ต้องการ (FFmpeg / AI พากย์ไทย / Demucs) และเช็กอัปเดตเวอร์ชันใหม่ได้ทันที
 
@@ -32,6 +32,7 @@ python -m venv .venv
 ---
 
 ## ประวัติเวอร์ชัน (Changelog)
+- **v4.6.1:** อัปเกรด **XT Downloader Extension v1.3.3** ให้เลือกความละเอียดภาพจริง (4K / 2K / 1080p / 720p / 480p พร้อมขนาดไฟล์) ได้จากปุ่มลอยบน YouTube / โซเชียลมีเดีย, ปุ่ม `เปิดใน XT Downloader` เด้งเข้าหน้าต่างโปรแกรม Windows โดยตรง, แก้คิวดาวน์โหลดให้อัปเดตแบบเรียลไทม์ผ่าน SSE, แก้บั๊กโหลด YouTube (`INNERTUBE_CONTEXT`), และแก้ระบบบันทึกไฟล์ Extension `.ZIP`/`.XPI` ในโหมด Desktop WebView2
 - **v4.6.0:** เพิ่มหน้าต่าง Splash ตรวจเวอร์ชันและอัปเดตตอนเปิดโปรแกรม, เพิ่ม Windows Toast Notification เมื่อกด `✕` ย่อลง System Tray (แสดงหัวข้อ `XT Downloader`), และเพิ่ม `start_desktop.bat`
 - **v4.5.0:** เปลี่ยนโฉมเป็น Windows 11 Native Desktop Shell (Frameless Title Bar + ปุ่ม `— ☐ ✕` + Sidebar ซ้ายแบบ WinUI 3 + Status Bar + Terminal Drawer + ปิดคลิกขวาแบบเว็บ)
 - **v4.4.0:** เปิดเป็นหน้าต่างโปรแกรม Windows แท้ๆ ด้วย `pywebview` (WebView2) + Dark Title Bar + เช็กสถานะ Extension ข้ามเบราว์เซอร์

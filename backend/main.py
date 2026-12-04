@@ -103,7 +103,7 @@ def get_temp_downloads_size() -> int:
     return total
 
 
-app = FastAPI(title="XT Downloader", version="4.6.0")
+app = FastAPI(title="XT Downloader", version="4.6.1")
 
 
 @app.middleware("http")
@@ -121,7 +121,7 @@ if _startup_cleanup["freed_bytes"] > 0:
         f"ล้างไฟล์ชั่วคราวเก่าจากรอบก่อนอัตโนมัติ: {_startup_cleanup['freed_bytes'] / (1024**2):.1f} MB",
         level="ok",
     )
-emit_log("SERVER", "XT Downloader v4.6 พร้อมใช้งานที่ http://localhost:8000", level="ok")
+emit_log("SERVER", "XT Downloader v4.6.1 พร้อมใช้งานที่ http://localhost:8000", level="ok")
 
 app.add_middleware(
     CORSMiddleware,
@@ -1416,7 +1416,7 @@ def api_desktop_show(payload: DesktopShowRequest | None = None):
 
 @app.get("/api/health")
 def api_health():
-    return {"status": "ok", "app": "XT Downloader", "version": "4.6.0"}
+    return {"status": "ok", "app": "XT Downloader", "version": "4.6.1"}
 
 
 # Serve static frontend assets and bundled fonts
