@@ -262,10 +262,17 @@ class DesktopBridgeApi:
         w = self._win_ref.get("window")
         if w is not None:
             try:
-                x, y = get_screen_center(MAIN_WIDTH, MAIN_HEIGHT)
-                w.resize(MAIN_WIDTH, MAIN_HEIGHT)
-                w.move(x, y)
-                w.load_url(DESKTOP_URL)
+                def _do_enter() -> None:
+                    time.sleep(0.05)
+                    try:
+                        x, y = get_screen_center(MAIN_WIDTH, MAIN_HEIGHT)
+                        w.resize(MAIN_WIDTH, MAIN_HEIGHT)
+                        w.move(x, y)
+                        w.load_url(DESKTOP_URL)
+                    except Exception:
+                        pass
+
+                threading.Thread(target=_do_enter, daemon=True).start()
                 return True
             except Exception:
                 pass
@@ -325,6 +332,10 @@ def main() -> None:
     import uvicorn
     import backend.main as main_mod
 
+    quitting = threading.Event()
+    win_ref = {"window": None}
+    tray_ref = {"icon": None}
+
     config = uvicorn.Config(
         main_mod.app,
         host=HOST,
@@ -335,7 +346,7 @@ def main() -> None:
     server = uvicorn.Server(config)
 
     def run_server_with_retry() -> None:
-        for attempt in range(5):
+        for _ in range(5):
             if quitting.is_set():
                 return
             try:
@@ -343,7 +354,14 @@ def main() -> None:
                 return
             except OSError:
                 time.sleep(0.5)
-            except Exception:
+            except Exception as exc:
+                try:
+                    import traceback
+                    (DATA_DIR / "desktop_error.log").write_text(
+                        traceback.format_exc(), encoding="utf-8"
+                    )
+                except Exception:
+                    pass
                 return
 
     srv_thread = threading.Thread(target=run_server_with_retry, daemon=True)
@@ -353,10 +371,6 @@ def main() -> None:
         if is_server_running():
             break
         time.sleep(0.12)
-
-    quitting = threading.Event()
-    win_ref = {"window": None}
-    tray_ref = {"icon": None}
 
     def show_desktop_window() -> None:
         w = win_ref.get("window")
