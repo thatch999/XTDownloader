@@ -557,4 +557,225 @@
   window._xtPollTorrentNow = pollQueue;
   window.addEventListener("focus", pollQueue);
   pollQueue();
+
+  // =========================================================================
+  // Torrent Creator Modal (Create .torrent to Seed / Share)
+  // =========================================================================
+  const openCreatorBtn = document.getElementById("torrent-open-creator-btn");
+  const tcModal = document.getElementById("torrent-creator-modal");
+  const tcCloseBtn = document.getElementById("tc-modal-close");
+  const tcCancelBtn = document.getElementById("tc-modal-cancel");
+  const tcCreateBtn = document.getElementById("tc-create-btn");
+  const tcSourcePath = document.getElementById("tc-source-path");
+  const tcSourceMeta = document.getElementById("tc-source-meta");
+  const tcPickFileBtn = document.getElementById("tc-pick-file-btn");
+  const tcPickFolderBtn = document.getElementById("tc-pick-folder-btn");
+  const tcFormatSelect = document.getElementById("tc-format-select");
+  const tcPieceSelect = document.getElementById("tc-piece-select");
+  const tcTrackersInput = document.getElementById("tc-trackers-input");
+  const tcFillPublicBtn = document.getElementById("tc-fill-public-trackers");
+  const tcCommentInput = document.getElementById("tc-comment-input");
+  const tcOutputDir = document.getElementById("tc-output-dir");
+  const tcPickOutDirBtn = document.getElementById("tc-pick-outdir-btn");
+  const tcPrivateChk = document.getElementById("tc-private-chk");
+  const tcSeedNowChk = document.getElementById("tc-seed-now-chk");
+  const tcProgressWrap = document.getElementById("tc-progress-wrap");
+  const tcProgressMsg = document.getElementById("tc-progress-msg");
+  const tcProgressPct = document.getElementById("tc-progress-pct");
+  const tcProgressFill = document.getElementById("tc-progress-fill");
+  const tcResultBox = document.getElementById("tc-result-box");
+  const tcResultPath = document.getElementById("tc-result-path");
+  const tcOpenResultBtn = document.getElementById("tc-open-result-btn");
+  const tcCopyMagnetBtn = document.getElementById("tc-copy-magnet-btn");
+  const tcAlert = document.getElementById("tc-alert");
+
+  const PUBLIC_TRACKERS = [
+    "udp://tracker.opentrackr.org:1337/announce",
+    "udp://open.stealth.si:80/announce",
+    "udp://tracker.torrent.eu.org:451/announce",
+    "udp://exodus.desync.com:6969/announce",
+    "https://tracker.tamersunion.org:443/announce",
+  ].join("\n");
+
+  let tcPollTimer = null;
+  let lastCreatedTorrentPath = "";
+  let lastCreatedMagnet = "";
+
+  function showTcAlert(msg) {
+    if (!tcAlert) return;
+    if (!msg) {
+      tcAlert.classList.add("hidden");
+      tcAlert.textContent = "";
+      return;
+    }
+    tcAlert.textContent = msg;
+    tcAlert.classList.remove("hidden");
+  }
+
+  function resetTcProgress() {
+    if (tcPollTimer) {
+      clearInterval(tcPollTimer);
+      tcPollTimer = null;
+    }
+    if (tcProgressWrap) tcProgressWrap.classList.add("hidden");
+    if (tcResultBox) tcResultBox.classList.add("hidden");
+    showTcAlert("");
+  }
+
+  function openTcModal() {
+    if (!tcModal) return;
+    resetTcProgress();
+    tcModal.classList.remove("hidden");
+  }
+
+  function closeTcModal() {
+    if (tcPollTimer) {
+      clearInterval(tcPollTimer);
+      tcPollTimer = null;
+    }
+    if (tcModal) tcModal.classList.add("hidden");
+  }
+
+  async function pickSource(mode) {
+    showTcAlert("");
+    try {
+      const res = await fetch(`/api/torrent/pick-source?mode=${mode}`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "เลือกไฟล์ไม่สำเร็จ");
+      if (data.cancelled) return;
+      if (tcSourcePath) tcSourcePath.value = data.path || "";
+      if (tcOutputDir && !tcOutputDir.value) tcOutputDir.value = data.default_output_dir || "";
+      if (tcSourceMeta) {
+        tcSourceMeta.textContent = `${data.is_dir ? "📂 โฟลเดอร์" : "📄 ไฟล์"}: ${data.name} • ${data.file_count} ไฟล์ • ขนาดรวม ${data.total_str}`;
+        tcSourceMeta.classList.remove("hidden");
+      }
+    } catch (err) {
+      showTcAlert(err.message || "ไม่สามารถเลือกไฟล์ต้นทางได้");
+    }
+  }
+
+  if (openCreatorBtn) openCreatorBtn.addEventListener("click", openTcModal);
+  if (tcCloseBtn) tcCloseBtn.addEventListener("click", closeTcModal);
+  if (tcCancelBtn) tcCancelBtn.addEventListener("click", closeTcModal);
+  if (tcPickFileBtn) tcPickFileBtn.addEventListener("click", () => pickSource("file"));
+  if (tcPickFolderBtn) tcPickFolderBtn.addEventListener("click", () => pickSource("folder"));
+
+  if (tcFillPublicBtn && tcTrackersInput) {
+    tcFillPublicBtn.addEventListener("click", () => {
+      tcTrackersInput.value = PUBLIC_TRACKERS;
+    });
+  }
+
+  if (tcPickOutDirBtn) {
+    tcPickOutDirBtn.addEventListener("click", async () => {
+      try {
+        const cur = encodeURIComponent(tcOutputDir?.value || currentSettings.save_dir || "");
+        const res = await fetch(`/api/torrent/pick-dir?initial_dir=${cur}&save_default=0`, { method: "POST" });
+        const data = await res.json();
+        if (data && data.save_dir && !data.cancelled && tcOutputDir) {
+          tcOutputDir.value = data.save_dir;
+        }
+      } catch {}
+    });
+  }
+
+  if (tcOpenResultBtn) {
+    tcOpenResultBtn.addEventListener("click", () => {
+      if (!lastCreatedTorrentPath) return;
+      fetch("/api/torrent/open-path", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: lastCreatedTorrentPath }),
+      }).catch(() => {});
+    });
+  }
+
+  if (tcCopyMagnetBtn) {
+    tcCopyMagnetBtn.addEventListener("click", async () => {
+      if (!lastCreatedMagnet) return;
+      const orig = tcCopyMagnetBtn.textContent;
+      try {
+        await navigator.clipboard.writeText(lastCreatedMagnet);
+        tcCopyMagnetBtn.textContent = "✅ คัดลอก Magnet Link แล้ว!";
+      } catch {
+        tcCopyMagnetBtn.textContent = "❌ คัดลอกไม่สำเร็จ";
+      }
+      setTimeout(() => (tcCopyMagnetBtn.textContent = orig), 2000);
+    });
+  }
+
+  if (tcCreateBtn) {
+    tcCreateBtn.addEventListener("click", async () => {
+      const src = (tcSourcePath?.value || "").trim();
+      if (!src) {
+        showTcAlert("กรุณาเลือกไฟล์หรือโฟลเดอร์ต้นทางก่อน");
+        return;
+      }
+      resetTcProgress();
+      const trackers = (tcTrackersInput?.value || "")
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const orig = tcCreateBtn.textContent;
+      tcCreateBtn.disabled = true;
+      tcCreateBtn.textContent = "⏳ กำลังสร้างไฟล์ .torrent...";
+      if (tcProgressWrap) tcProgressWrap.classList.remove("hidden");
+
+      try {
+        const res = await fetch("/api/torrent/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            source_path: src,
+            output_dir: (tcOutputDir?.value || "").trim(),
+            trackers,
+            comment: (tcCommentInput?.value || "").trim(),
+            private: Boolean(tcPrivateChk?.checked),
+            piece_size_kb: parseInt(tcPieceSelect?.value || "0", 10) || 0,
+            torrent_format: tcFormatSelect?.value || "v1",
+            start_seeding: Boolean(tcSeedNowChk?.checked),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || "เริ่มสร้างไฟล์ .torrent ไม่สำเร็จ");
+
+        const jobId = data.job_id;
+        tcPollTimer = setInterval(async () => {
+          try {
+            const pr = await fetch(`/api/torrent/create/progress/${encodeURIComponent(jobId)}`, { cache: "no-store" });
+            const job = await pr.json();
+            const pct = Math.min(100, Math.max(0, Number(job.progress || 0)));
+            if (tcProgressFill) tcProgressFill.style.width = `${pct}%`;
+            if (tcProgressPct) tcProgressPct.textContent = `${pct.toFixed(0)}%`;
+            if (tcProgressMsg) tcProgressMsg.textContent = job.message || "กำลังคำนวณ Hash...";
+
+            if (job.status === "completed") {
+              clearInterval(tcPollTimer);
+              tcPollTimer = null;
+              tcCreateBtn.disabled = false;
+              tcCreateBtn.textContent = orig;
+              lastCreatedTorrentPath = job.torrent_path || "";
+              lastCreatedMagnet = job.magnet_uri || "";
+              if (tcResultPath) {
+                tcResultPath.textContent = `ไฟล์: ${job.torrent_path} • InfoHash: ${job.info_hash}${job.seeding ? " • กำลังปล่อยไฟล์ (Seeding 100%)" : ""}`;
+              }
+              if (tcResultBox) tcResultBox.classList.remove("hidden");
+              pollQueue();
+            } else if (job.status === "error") {
+              clearInterval(tcPollTimer);
+              tcPollTimer = null;
+              tcCreateBtn.disabled = false;
+              tcCreateBtn.textContent = orig;
+              showTcAlert(job.error || "สร้างไฟล์ .torrent ไม่สำเร็จ");
+            }
+          } catch {}
+        }, 300);
+      } catch (err) {
+        tcCreateBtn.disabled = false;
+        tcCreateBtn.textContent = orig;
+        showTcAlert(err.message || "สร้างไฟล์ .torrent ไม่สำเร็จ");
+      }
+    });
+  }
 })();

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=5.7" />
+  <link rel="stylesheet" href="/static/styles.css?v=5.8" />
   <link rel="stylesheet" href="/static/pikachu-theme.css?v=5.1" />
   <link rel="stylesheet" href="/static/desktop-shell.css?v=5.1" />
 </head>
@@ -323,13 +323,16 @@
           <div class="card-top-bar">
             <div>
               <h2 class="section-title">🧲 ดาวน์โหลดบิท (BitTorrent / Magnet)</h2>
-              <p class="section-desc">รองรับไฟล์ .torrent และ Magnet Link, เลือกโหลดเฉพาะไฟล์ย่อย, โหลดเรียงลำดับ (Sequential), และหยุดปล่อยอัตโนมัติเมื่อครบ 100%</p>
+              <p class="section-desc">รองรับไฟล์ .torrent และ Magnet Link, สร้างไฟล์ .torrent ปล่อยต่อได้, เลือกโหลดเฉพาะไฟล์ย่อย และหยุดปล่อยอัตโนมัติ</p>
             </div>
-            <label class="filedm-intercept-toggle" title="หยุดปล่อยไฟล์ (Stop Seeding) อัตโนมัติทันทีที่ดาวน์โหลดครบ 100%">
-              <input id="torrent-stop-seed-chk" type="checkbox" checked />
-              <span class="filedm-toggle-slider"></span>
-              <span class="filedm-toggle-text">🛑 หยุดปล่อยเมื่อครบ 100%</span>
-            </label>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <button id="torrent-open-creator-btn" class="btn btn-primary btn-sm" type="button">➕ สร้างไฟล์ .torrent</button>
+              <label class="filedm-intercept-toggle" title="หยุดปล่อยไฟล์ (Stop Seeding) อัตโนมัติทันทีที่ดาวน์โหลดครบ 100%">
+                <input id="torrent-stop-seed-chk" type="checkbox" checked />
+                <span class="filedm-toggle-slider"></span>
+                <span class="filedm-toggle-text">🛑 หยุดปล่อยเมื่อครบ 100%</span>
+              </label>
+            </div>
           </div>
 
           <div class="input-row">
@@ -1524,9 +1527,119 @@
     </div>
   </div>
 
+  <!-- ================================================================ -->
+  <!-- MODAL: Torrent Creator (Create .torrent to Seed / Share)         -->
+  <!-- ================================================================ -->
+  <div id="torrent-creator-modal" class="xt-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tc-modal-title">
+    <div class="xt-modal-card torrent-modal-card">
+      <div class="xt-modal-header">
+        <div>
+          <h3 id="tc-modal-title" class="xt-modal-title">➕ สร้างไฟล์ .torrent ใหม่ (Torrent Creator)</h3>
+          <p class="xt-modal-sub">สร้างไฟล์ .torrent จากไฟล์เดี่ยวหรือทั้งโฟลเดอร์เพื่อนำไปปล่อยต่อ (Seed) หรือแจกจ่าย</p>
+        </div>
+        <button id="tc-modal-close" class="icon-btn" type="button" aria-label="ปิด">✕</button>
+      </div>
+
+      <div class="filedm-modal-body">
+        <div class="control-group">
+          <span class="control-label">1. เลือกไฟล์หรือโฟลเดอร์ต้นทาง</span>
+          <div class="ext-path-copy-row">
+            <input id="tc-source-path" class="ext-path-input" type="text" readonly placeholder="ยังไม่ได้เลือกไฟล์หรือโฟลเดอร์..." />
+            <button id="tc-pick-file-btn" class="btn btn-secondary btn-sm" type="button">📄 เลือกไฟล์</button>
+            <button id="tc-pick-folder-btn" class="btn btn-secondary btn-sm" type="button">📂 เลือกโฟลเดอร์</button>
+          </div>
+          <div id="tc-source-meta" class="tc-source-meta hidden"></div>
+        </div>
+
+        <div class="tc-grid-2">
+          <div class="control-group">
+            <label for="tc-format-select" class="control-label">รูปแบบโปรโตคอล (Format)</label>
+            <select id="tc-format-select" class="quality-select">
+              <option value="v1" selected>v1 (แนะนำ — รองรับทุกเว็บ/ทุกโปรแกรม)</option>
+              <option value="hybrid">Hybrid (v1 + v2)</option>
+              <option value="v2">v2 เท่านั้น</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label for="tc-piece-select" class="control-label">ขนาดชิ้นส่วน (Piece Size)</label>
+            <select id="tc-piece-select" class="quality-select">
+              <option value="0" selected>อัตโนมัติ (แนะนำ)</option>
+              <option value="256">256 KB</option>
+              <option value="512">512 KB</option>
+              <option value="1024">1 MB</option>
+              <option value="2048">2 MB</option>
+              <option value="4096">4 MB</option>
+              <option value="8192">8 MB</option>
+              <option value="16384">16 MB</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="torrent-files-head">
+            <label for="tc-trackers-input" class="control-label" style="margin:0;">Tracker URLs (1 บรรทัดต่อ 1 ลิงก์)</label>
+            <button id="tc-fill-public-trackers" class="text-btn" type="button">+ ใส่ Public Trackers ยอดนิยม</button>
+          </div>
+          <textarea id="tc-trackers-input" class="tc-textarea" rows="3" placeholder="udp://tracker.opentrackr.org:1337/announce&#10;https://tracker.example.com/announce" spellcheck="false"></textarea>
+        </div>
+
+        <div class="tc-grid-2">
+          <div class="control-group">
+            <label for="tc-comment-input" class="control-label">ความคิดเห็น / เครดิต (Comment)</label>
+            <input id="tc-comment-input" class="ext-path-input" type="text" placeholder="เช่น ปล่อยโดย XT Downloader (ไม่บังคับ)" />
+          </div>
+          <div class="control-group">
+            <label for="tc-output-dir" class="control-label">บันทึกไฟล์ .torrent ไว้ที่</label>
+            <div class="ext-path-copy-row">
+              <input id="tc-output-dir" class="ext-path-input" type="text" readonly placeholder="โฟลเดอร์เดียวกับต้นทาง" />
+              <button id="tc-pick-outdir-btn" class="btn btn-secondary btn-sm" type="button">📂 เลือก</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="torrent-opt-checks">
+          <label class="torrent-chk-row">
+            <input id="tc-private-chk" type="checkbox" />
+            <span>🔒 Private Torrent (ปิด DHT/PEX — สำหรับอัปโหลดปล่อยบนเว็บบิทส่วนตัว Private Tracker)</span>
+          </label>
+          <label class="torrent-chk-row">
+            <input id="tc-seed-now-chk" type="checkbox" checked />
+            <span>⬆ เริ่มปล่อยไฟล์ (Seed 100%) ทันทีในหน้า ดาวน์โหลดบิท หลังสร้างเสร็จ</span>
+          </label>
+        </div>
+
+        <div id="tc-progress-wrap" class="tc-progress-box hidden">
+          <div class="progress-header">
+            <span id="tc-progress-msg" class="progress-message">กำลังคำนวณ Hash...</span>
+            <span id="tc-progress-pct" class="progress-percent">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="tc-progress-fill" class="progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div id="tc-result-box" class="tc-result-box hidden">
+          <div class="tc-result-title">✅ สร้างไฟล์ .torrent สำเร็จเรียบร้อย!</div>
+          <div id="tc-result-path" class="tc-result-sub"></div>
+          <div class="tc-result-actions">
+            <button id="tc-open-result-btn" class="btn btn-secondary btn-sm" type="button">📂 เปิดโฟลเดอร์ชี้ไฟล์ .torrent</button>
+            <button id="tc-copy-magnet-btn" class="btn btn-primary btn-sm" type="button">📋 คัดลอก Magnet Link</button>
+          </div>
+        </div>
+
+        <div id="tc-alert" class="alert hidden" role="alert"></div>
+      </div>
+
+      <div class="xt-modal-footer">
+        <button id="tc-modal-cancel" class="btn btn-secondary" type="button">ปิด</button>
+        <button id="tc-create-btn" class="btn btn-primary" type="button">⚡ สร้างไฟล์ .torrent</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/static/app.js?v=5.7"></script>
   <script src="/static/filedm.js?v=1.0"></script>
-  <script src="/static/torrent.js?v=1.0"></script>
+  <script src="/static/torrent.js?v=1.1"></script>
   <script src="/static/editor.js?v=4.2"></script>
   <script src="/static/dubber.js?v=4.2"></script>
   <script src="/static/pikachu-theme.js?v=5.1"></script>

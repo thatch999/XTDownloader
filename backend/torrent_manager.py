@@ -129,6 +129,7 @@ class TorrentDownloadManager:
         self._handles: Dict[str, Any] = {}
         self._meta: Dict[str, Dict[str, Any]] = {}
         self._pending: Dict[str, Dict[str, Any]] = {}
+        self._create_jobs: Dict[str, Dict[str, Any]] = {}
         self._monitor_started = False
         self._settings: Dict[str, Any] = {
             "save_dir": str(get_download_dir()),
@@ -724,6 +725,137 @@ class TorrentDownloadManager:
 
         result.sort(key=lambda x: x.get("added_at", 0), reverse=True)
         return result
+
+    # ------------------------------------------------------------------
+    # Torrent Creator (Create .torrent from File or Folder + Auto-Seed)
+    # ------------------------------------------------------------------
+    def start_create_torrent(
+        self,
+        source_path: str,
+        output_dir: str = "",
+        trackers: Optional[List[str]] = None,
+        comment: str = "",
+        private: bool = False,
+        piece_size_kb: int = 0,
+        torrent_format: str = "v1",  # "v1" | "hybrid" | "v2"
+        start_seeding: bool = True,
+    ) -> str:
+        if not HAS_LIBTORRENT:
+            raise RuntimeError("ยังไม่ได้ติดตั้ง libtorrent ในสภาพแวดล้อม Python")
+        src = Path((source_path or "").strip())
+        if not src.exists():
+            raise ValueError("ไม่พบไฟล์หรือโฟลเดอร์ต้นทางที่ระบุ")
+
+        out_dir = Path(output_dir.strip()) if output_dir and output_dir.strip() else src.parent
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_torrent = out_dir / f"{src.name}.torrent"
+
+        job_id = uuid.uuid4().hex[:12]
+        job: Dict[str, Any] = {
+            "job_id": job_id,
+            "status": "running",
+            "progress": 0.0,
+            "message": "กำลังสแกนไฟล์ต้นทาง...",
+            "source_path": str(src),
+            "torrent_path": str(out_torrent),
+            "info_hash": "",
+            "magnet_uri": "",
+            "seeding": False,
+            "error": None,
+        }
+        with self._lock:
+            self._create_jobs[job_id] = job
+
+        def _worker() -> None:
+            try:
+                fs = lt.file_storage()
+                lt.add_files(fs, str(src))
+                if fs.num_files() == 0:
+                    raise ValueError("โฟลเดอร์ที่เลือกไม่มีไฟล์ใดๆ อยู่ภายใน")
+
+                flags = 0
+                fmt = (torrent_format or "v1").lower().strip()
+                if fmt == "v1":
+                    flags = lt.create_torrent.v1_only
+                elif fmt == "v2":
+                    flags = lt.create_torrent.v2_only
+
+                piece_bytes = int(piece_size_kb or 0) * 1024
+                ct = lt.create_torrent(fs, piece_bytes, flags)
+                ct.set_creator("XT Downloader v4.9.0")
+                if comment and comment.strip():
+                    ct.set_comment(comment.strip())
+                if private:
+                    ct.set_priv(True)
+
+                tier = 0
+                for tr in trackers or []:
+                    u = (tr or "").strip()
+                    if u and u.startswith(("http://", "https://", "udp://", "wss://")):
+                        ct.add_tracker(u, tier)
+                        tier += 1
+
+                total_pieces = max(1, ct.num_pieces())
+                with self._lock:
+                    job["message"] = f"กำลังคำนวณ Hash ชิ้นส่วนไฟล์ (0 / {total_pieces})..."
+
+                def _on_piece(piece_idx: int) -> None:
+                    pct = round(min(99.0, ((piece_idx + 1) / total_pieces) * 100.0), 1)
+                    with self._lock:
+                        job["progress"] = pct
+                        job["message"] = f"กำลังคำนวณ Hash ชิ้นส่วนไฟล์ ({piece_idx + 1} / {total_pieces})..."
+
+                lt.set_piece_hashes(ct, str(src.parent), _on_piece)
+                raw = lt.bencode(ct.generate())
+
+                # Avoid clobbering an unrelated file if needed — overwrite if same name
+                out_torrent.write_bytes(raw)
+                ti = lt.torrent_info(lt.bdecode(raw))
+                magnet_uri = lt.make_magnet_uri(ti)
+                try:
+                    ih = str(ti.info_hashes().v1) if ti.info_hashes().has_v1() else str(ti.info_hashes().v2)
+                except Exception:
+                    ih = str(ti.info_hash())
+
+                did_seed = False
+                if start_seeding:
+                    self.add_torrent_bytes(
+                        raw_bytes=raw,
+                        save_dir=str(src.parent),
+                        selected_indices=None,
+                        sequential=False,
+                        stop_on_complete=False,
+                    )
+                    did_seed = True
+
+                with self._lock:
+                    job.update(
+                        status="completed",
+                        progress=100.0,
+                        message=f"สร้างไฟล์ {out_torrent.name} สำเร็จ!" + (" (เริ่มปล่อยไฟล์ Seeding แล้ว)" if did_seed else ""),
+                        torrent_path=str(out_torrent),
+                        info_hash=ih,
+                        magnet_uri=magnet_uri,
+                        seeding=did_seed,
+                    )
+                emit_log(
+                    "TORRENT",
+                    f"สร้างไฟล์ .torrent สำเร็จ: {out_torrent}" + (" [กำลังปล่อยไฟล์ Seeding]" if did_seed else ""),
+                    level="ok",
+                )
+            except Exception as exc:
+                err_msg = str(exc) or "สร้างไฟล์ .torrent ไม่สำเร็จ"
+                with self._lock:
+                    job.update(status="error", error=err_msg, message=f"ผิดพลาด: {err_msg}")
+                emit_log("TORRENT", f"สร้างไฟล์ .torrent ไม่สำเร็จ: {err_msg}", level="err")
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return job_id
+
+    def get_create_job(self, job_id: str) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            j = self._create_jobs.get(job_id)
+            return dict(j) if j else None
 
 
 torrent_manager = TorrentDownloadManager()

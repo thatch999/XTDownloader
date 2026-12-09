@@ -105,7 +105,7 @@ def get_temp_downloads_size() -> int:
     return total
 
 
-app = FastAPI(title="XT Downloader", version="4.8.0")
+app = FastAPI(title="XT Downloader", version="4.9.0")
 
 
 @app.middleware("http")
@@ -123,7 +123,7 @@ if _startup_cleanup["freed_bytes"] > 0:
         f"ล้างไฟล์ชั่วคราวเก่าจากรอบก่อนอัตโนมัติ: {_startup_cleanup['freed_bytes'] / (1024**2):.1f} MB",
         level="ok",
     )
-emit_log("SERVER", "XT Downloader v4.8.0 พร้อมใช้งานที่ http://localhost:8000", level="ok")
+emit_log("SERVER", "XT Downloader v4.9.0 พร้อมใช้งานที่ http://localhost:8000", level="ok")
 
 app.add_middleware(
     CORSMiddleware,
@@ -1853,6 +1853,112 @@ def api_torrent_open_dir(info_hash: str):
         raise HTTPException(status_code=500, detail=f"ไม่สามารถเปิดโฟลเดอร์ได้: {exc}")
 
 
+class TorrentCreateRequest(BaseModel):
+    source_path: str
+    output_dir: str = ""
+    trackers: List[str] = []
+    comment: str = ""
+    private: bool = False
+    piece_size_kb: int = 0
+    torrent_format: str = "v1"
+    start_seeding: bool = True
+
+
+class TorrentOpenPathRequest(BaseModel):
+    path: str
+
+
+@app.post("/api/torrent/pick-source")
+def api_torrent_pick_source(mode: str = Query("file")):
+    """Open native Windows File or Folder picker for Torrent Creator (supports huge 50GB+ files)."""
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+        from backend.downloader import format_bytes as _fmt_b
+
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        if mode == "folder":
+            selected = filedialog.askdirectory(title="เลือกโฟลเดอร์ที่จะสร้างไฟล์ .torrent — XT Downloader")
+        else:
+            selected = filedialog.askopenfilename(title="เลือกไฟล์ที่จะสร้างไฟล์ .torrent — XT Downloader")
+        root.destroy()
+        if not selected:
+            return {"cancelled": True}
+
+        p = Path(selected)
+        total_bytes = 0
+        file_count = 0
+        if p.is_file():
+            total_bytes = p.stat().st_size
+            file_count = 1
+        elif p.is_dir():
+            for f in p.rglob("*"):
+                if f.is_file():
+                    file_count += 1
+                    try:
+                        total_bytes += f.stat().st_size
+                    except OSError:
+                        pass
+
+        return {
+            "cancelled": False,
+            "path": str(p),
+            "name": p.name,
+            "is_dir": p.is_dir(),
+            "file_count": file_count,
+            "total_bytes": total_bytes,
+            "total_str": _fmt_b(total_bytes) or "0 B",
+            "default_output_dir": str(p.parent),
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"ไม่สามารถเปิดหน้าต่างเลือกไฟล์ได้: {exc}")
+
+
+@app.post("/api/torrent/create")
+def api_torrent_create(payload: TorrentCreateRequest):
+    try:
+        job_id = torrent_manager.start_create_torrent(
+            source_path=payload.source_path,
+            output_dir=payload.output_dir,
+            trackers=payload.trackers,
+            comment=payload.comment,
+            private=payload.private,
+            piece_size_kb=payload.piece_size_kb,
+            torrent_format=payload.torrent_format,
+            start_seeding=payload.start_seeding,
+        )
+        return {"ok": True, "job_id": job_id}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"ไม่สามารถสร้างไฟล์ .torrent ได้: {exc}")
+
+
+@app.get("/api/torrent/create/progress/{job_id}")
+def api_torrent_create_progress(job_id: str):
+    job = torrent_manager.get_create_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="ไม่พบงานสร้างไฟล์ .torrent นี้")
+    return job
+
+
+@app.post("/api/torrent/open-path")
+def api_torrent_open_path(payload: TorrentOpenPathRequest):
+    p = Path((payload.path or "").strip())
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="ไม่พบไฟล์หรือโฟลเดอร์ที่ระบุ")
+    try:
+        if p.is_file():
+            subprocess.Popen(["explorer", "/select,", str(p)])
+        else:
+            os.startfile(str(p))
+        return {"ok": True}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"ไม่สามารถเปิด Explorer ได้: {exc}")
+
+
 class DesktopShowRequest(BaseModel):
     url: str = ""
     tab: str = ""
@@ -1881,7 +1987,7 @@ def api_desktop_show(payload: DesktopShowRequest | None = None):
 
 @app.get("/api/health")
 def api_health():
-    return {"status": "ok", "app": "XT Downloader", "version": "4.8.0"}
+    return {"status": "ok", "app": "XT Downloader", "version": "4.9.0"}
 
 
 # Serve static frontend assets and bundled fonts
