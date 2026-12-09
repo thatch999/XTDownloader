@@ -71,7 +71,7 @@
       const mp4Btn = document.createElement("button");
       mp4Btn.type = "button";
       mp4Btn.className = "btn btn-blue";
-      mp4Btn.textContent = "⬇ MP4 (8 เธรด)";
+      mp4Btn.textContent = "⬇ MP4 (36 เธรด)";
       mp4Btn.addEventListener("click", () => startExtDownload(item, "mp4", mp4Btn));
 
       const mp3Btn = document.createElement("button");

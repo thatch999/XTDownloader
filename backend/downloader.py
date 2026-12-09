@@ -413,7 +413,7 @@ class DownloadManager:
                 "noplaylist": True,
                 "quiet": True,
                 "no_warnings": True,
-                "concurrent_fragment_downloads": 8,
+                "concurrent_fragment_downloads": 36,
                 "progress_hooks": [progress_hook],
                 "postprocessor_hooks": [postprocessor_hook],
                 "socket_timeout": 30,

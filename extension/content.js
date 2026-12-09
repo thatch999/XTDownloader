@@ -167,7 +167,7 @@
       },
       (resp) => {
         if (resp && resp.ok) {
-          showToast(`✅ เริ่มดาวน์โหลด ${fullTitle.slice(0, 36)} (8 เธรด) แล้ว!`);
+          showToast(`✅ เริ่มดาวน์โหลด ${fullTitle.slice(0, 36)} (36 เธรด) แล้ว!`);
         } else {
           showToast(`⚠️ ${resp?.error || "กรุณาเปิด XT Downloader (start.bat) ก่อน"}`, true);
         }
@@ -248,7 +248,7 @@
       const row = document.createElement("button");
       row.type = "button";
       row.className = "xt-idm-row";
-      row.title = `คลิกเพื่อดาวน์โหลด MP4 (8 เธรด)\n${item.url}`;
+      row.title = `คลิกเพื่อดาวน์โหลด MP4 (36 เธรด)\n${item.url}`;
 
       const num = document.createElement("span");
       num.className = "xt-row-num";

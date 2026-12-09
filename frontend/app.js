@@ -1014,7 +1014,7 @@
       const leftMeta = document.createElement("span");
       leftMeta.textContent = t.error
         ? `❌ ${t.error}`
-        : `${t.message || ""} • ${(t.mode || "mp4").toUpperCase()} • ${t.connections || 8} เธรด`;
+        : `${t.message || ""} • ${(t.mode || "mp4").toUpperCase()} • ${t.connections || 36} เธรด`;
       const rightMeta = document.createElement("span");
       const parts = [];
       if (t.downloaded_str && t.total_str) parts.push(`${t.downloaded_str} / ${t.total_str}`);
@@ -1069,7 +1069,7 @@
           detailsWrap.appendChild(segHeader);
 
           const segTrack = document.createElement("div");
-          segTrack.className = "idm-seg-track";
+          segTrack.className = segs.length > 12 ? "filedm-seg-track-36" : "idm-seg-track";
           segs.forEach((s) => {
             const slot = document.createElement("div");
             slot.className = "idm-seg-slot";

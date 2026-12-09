@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import unquote, urljoin, urlparse
 
 import requests
+from requests.adapters import HTTPAdapter
 import urllib3
 import yt_dlp
 
@@ -521,7 +522,7 @@ class IdmDownloadManager:
         user_agent: str = "",
         cookie_header: str = "",
         cookies: Optional[List[Dict[str, Any]]] = None,
-        threads: int = 8,
+        threads: int = 36,
         duration_str: str = "",
     ) -> str:
         url = (url or "").strip()
@@ -531,8 +532,8 @@ class IdmDownloadManager:
         mode = "mp3" if str(mode).lower().strip() == "mp3" else "mp4"
         resolved_kind = guess_kind(url, kind)
         clean_title = (title or "").strip() or guess_title_from_url(url)
-        threads = max(1, min(int(threads or 8), 16))
-        init_conns = threads if resolved_kind == "direct" else 8
+        threads = max(1, min(int(threads or 36), 36))
+        init_conns = threads
 
         task_id = uuid.uuid4().hex[:12]
         cancel_ev = threading.Event()
@@ -630,7 +631,7 @@ class IdmDownloadManager:
             else:
                 try:
                     self._download_ytdlp(
-                        task_id, cancel_ev, work_dir, url, title, mode, quality, headers, cookie_file
+                        task_id, cancel_ev, work_dir, url, title, mode, quality, headers, cookie_file, threads
                     )
                 except Exception as ydl_err:
                     if cancel_ev.is_set() or kind != "hls":
@@ -681,6 +682,9 @@ class IdmDownloadManager:
     ) -> None:
         self._update(task_id, status="downloading", message="กำลังเชื่อมต่อเซิร์ฟเวอร์ไฟล์...")
         sess = requests.Session()
+        adapter = HTTPAdapter(pool_connections=40, pool_maxsize=40)
+        sess.mount("http://", adapter)
+        sess.mount("https://", adapter)
         sess.headers.update(headers)
 
         total_size = 0
@@ -884,7 +888,7 @@ class IdmDownloadManager:
         emit_log("XT-EXT", f"ดาวน์โหลดเสร็จสมบูรณ์ ({actual_conns} เธรด): {final_path}", level="ok")
 
     # -----------------------------------------------------------------------
-    # Strategy 2: HLS (.m3u8) / DASH (.mpd) / Social Pages via yt-dlp (8 frags)
+    # Strategy 2: HLS (.m3u8) / DASH (.mpd) / Social Pages via yt-dlp (up to 36 frags)
     # -----------------------------------------------------------------------
     def _download_ytdlp(
         self,
@@ -897,9 +901,10 @@ class IdmDownloadManager:
         quality: str,
         headers: Dict[str, str],
         cookie_file: Optional[Path],
+        threads: int = 36,
     ) -> None:
         ffmpeg_dir = ensure_ffmpeg()
-        num_lanes = 8
+        num_lanes = max(1, min(int(threads or 36), 36))
         segments = make_initial_segments(num_lanes)
         lane_lock = threading.Lock()
         thread_to_lane: Dict[int, int] = {}
@@ -911,7 +916,7 @@ class IdmDownloadManager:
             status="downloading",
             connections=num_lanes,
             segments=[dict(s) for s in segments],
-            message="กำลังดึงสตรีมวิดีโอด้วย yt-dlp (8 เธรด)...",
+            message=f"กำลังดึงสตรีมวิดีโอด้วย yt-dlp ({num_lanes} เธรด)...",
         )
 
         def progress_hook(d: Dict[str, Any]) -> None:
@@ -985,7 +990,7 @@ class IdmDownloadManager:
                         "downloaded_str": format_bytes(dl) or "0 B",
                         "total_str": format_bytes(total) or "",
                         "segments": seg_snap,
-                        "message": f"กำลังดาวน์โหลดสตรีม ({frag_idx}/{frag_cnt} ชิ้น • 8 เธรด)..." if frag_cnt else "กำลังดาวน์โหลดสตรีม (8 เธรด)...",
+                        "message": f"กำลังดาวน์โหลดสตรีม ({frag_idx}/{frag_cnt} ชิ้น • {num_lanes} เธรด)..." if frag_cnt else f"กำลังดาวน์โหลดสตรีม ({num_lanes} เธรด)...",
                     }
                     if dur_str:
                         upd["duration_str"] = dur_str
@@ -1014,7 +1019,7 @@ class IdmDownloadManager:
             "noplaylist": True,
             "quiet": True,
             "no_warnings": True,
-            "concurrent_fragment_downloads": 8,
+            "concurrent_fragment_downloads": num_lanes,
             "retries": 5,
             "fragment_retries": 5,
             "hls_prefer_native": True,

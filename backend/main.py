@@ -170,7 +170,7 @@ class ExtDownloadRequest(BaseModel):
     user_agent: str = ""
     cookie_header: str = ""
     cookies: list = []
-    threads: int = 8
+    threads: int = 36
     duration_str: str = ""
 
 

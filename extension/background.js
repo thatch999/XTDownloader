@@ -659,7 +659,7 @@ async function sendToLocalServer(payload) {
     user_agent: navigator.userAgent || "",
     cookie_header: header,
     cookies: cookies,
-    threads: 8,
+    threads: 36,
     duration_str: payload.duration_str || "",
   };
 
