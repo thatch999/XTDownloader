@@ -21,6 +21,7 @@ def default_download_dir() -> str:
 
 DEFAULT_SETTINGS: Dict[str, Any] = {
     "download_dir": default_download_dir(),
+    "media_threads": 8,
     "active_provider": "google",
     "prompt_preset": "natural",
     "custom_prompt": (
@@ -75,6 +76,11 @@ def load_settings() -> Dict[str, Any]:
                 if isinstance(raw, dict):
                     if raw.get("download_dir"):
                         data["download_dir"] = str(raw["download_dir"])
+                    if "media_threads" in raw:
+                        try:
+                            data["media_threads"] = 36 if int(raw["media_threads"]) >= 36 else 8
+                        except Exception:
+                            data["media_threads"] = 8
                     if raw.get("active_provider"):
                         data["active_provider"] = str(raw["active_provider"])
                     if "prompt_preset" in raw:
@@ -95,6 +101,11 @@ def save_settings(payload: Dict[str, Any]) -> Dict[str, Any]:
     with _store_lock:
         if payload.get("download_dir"):
             current["download_dir"] = str(payload["download_dir"]).strip()
+        if "media_threads" in payload and payload["media_threads"] is not None:
+            try:
+                current["media_threads"] = 36 if int(payload["media_threads"]) >= 36 else 8
+            except Exception:
+                current["media_threads"] = 8
         if payload.get("active_provider"):
             current["active_provider"] = str(payload["active_provider"])
         if "prompt_preset" in payload:
