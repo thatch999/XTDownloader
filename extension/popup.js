@@ -12,6 +12,7 @@
   const openWebBtn = document.getElementById("open-web-btn");
   const openDirBtn = document.getElementById("open-dir-btn");
   const toggleSiteBarBtn = document.getElementById("toggle-site-bar");
+  const interceptToggleChk = document.getElementById("intercept-toggle-chk");
 
   let activeTab = null;
   let serverOnline = false;
@@ -202,11 +203,26 @@
   }
 
   openWebBtn.addEventListener("click", () => {
-    chrome.tabs.create({ url: "http://127.0.0.1:8000" });
+    chrome.runtime.sendMessage({ type: "OPEN_IN_WEBAPP", url: "" });
   });
   openDirBtn.addEventListener("click", () => {
     chrome.runtime.sendMessage({ type: "OPEN_DIR" });
   });
+
+  if (interceptToggleChk) {
+    chrome.storage.local.get("xt_intercept_enabled", (res) => {
+      interceptToggleChk.checked = res.xt_intercept_enabled !== false;
+    });
+    interceptToggleChk.addEventListener("change", () => {
+      const enabled = interceptToggleChk.checked;
+      chrome.storage.local.set({ xt_intercept_enabled: enabled });
+      fetch("http://127.0.0.1:8000/api/filedm/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ intercept_enabled: enabled }),
+      }).catch(() => {});
+    });
+  }
 
   // Check Firefox MV3 host permissions (Firefox leaves host_permissions off until granted)
   function checkHostPermissions() {

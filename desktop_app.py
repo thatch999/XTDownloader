@@ -387,16 +387,35 @@ def main() -> None:
         except Exception:
             pass
 
-    def show_desktop_window(url: str = "") -> None:
+    def show_desktop_window(url: str = "", tab: str = "", pending_id: str = "") -> None:
         w = win_ref.get("window")
         if w is not None:
             try:
                 w.show()
                 w.restore()
                 threading.Thread(target=_bring_window_to_front, daemon=True).start()
-                if url:
-                    import json as _json
+                import json as _json
 
+                if pending_id:
+                    safe_pid = _json.dumps(pending_id)
+                    js = (
+                        "(() => {"
+                        "const tabBtn = document.querySelector('[data-tab=\"filedm\"]'); if (tabBtn) tabBtn.click();"
+                        f"if (typeof window.xtOpenFileDmDialog === 'function') window.xtOpenFileDmDialog({safe_pid});"
+                        "})();"
+                    )
+                    threading.Thread(
+                        target=lambda: (time.sleep(0.12), w.evaluate_js(js)),
+                        daemon=True,
+                    ).start()
+                elif tab:
+                    safe_tab = _json.dumps(tab)
+                    js = f"(() => {{ const b = document.querySelector('[data-tab=' + {safe_tab} + ']'); if (b) b.click(); }})();"
+                    threading.Thread(
+                        target=lambda: (time.sleep(0.12), w.evaluate_js(js)),
+                        daemon=True,
+                    ).start()
+                elif url:
                     safe_url = _json.dumps(url)
                     js = (
                         "(() => {"

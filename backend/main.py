@@ -33,6 +33,7 @@ from backend.dubber import (
     strip_cjk_for_tts,
     test_translator_connection,
 )
+from backend.file_downloader import file_download_manager, probe_remote_file
 from backend.idm_downloader import get_download_dir, idm_manager, probe_hls_manifest
 from backend.live_log import emit_log, live_log
 from backend.paths import APP_DIR, DATA_DIR
@@ -103,7 +104,7 @@ def get_temp_downloads_size() -> int:
     return total
 
 
-app = FastAPI(title="XT Downloader", version="4.6.1")
+app = FastAPI(title="XT Downloader", version="4.7.0")
 
 
 @app.middleware("http")
@@ -121,7 +122,7 @@ if _startup_cleanup["freed_bytes"] > 0:
         f"ล้างไฟล์ชั่วคราวเก่าจากรอบก่อนอัตโนมัติ: {_startup_cleanup['freed_bytes'] / (1024**2):.1f} MB",
         level="ok",
     )
-emit_log("SERVER", "XT Downloader v4.6.1 พร้อมใช้งานที่ http://localhost:8000", level="ok")
+emit_log("SERVER", "XT Downloader v4.7.0 พร้อมใช้งานที่ http://localhost:8000", level="ok")
 
 app.add_middleware(
     CORSMiddleware,
@@ -1392,16 +1393,243 @@ def api_update_ytdlp():
 DESKTOP_SHOW_CALLBACK = None
 
 
+# ---------------------------------------------------------------------------
+# Universal File Download Manager Endpoints (Up to 36 Threads — IDM Class)
+# ---------------------------------------------------------------------------
+
+
+class FileDmSettingsRequest(BaseModel):
+    intercept_enabled: bool | None = None
+    default_threads: int | None = None
+    save_dir: str | None = None
+
+
+class FileDmProbeRequest(BaseModel):
+    url: str
+    suggested_filename: str = ""
+    referer: str = ""
+    user_agent: str = ""
+    cookie_header: str = ""
+
+
+class FileDmInterceptRequest(BaseModel):
+    url: str
+    suggested_filename: str = ""
+    referer: str = ""
+    user_agent: str = ""
+    cookie_header: str = ""
+    file_size_hint: int = 0
+    force: bool = False
+
+
+class FileDmStartRequest(BaseModel):
+    url: str = ""
+    filename: str = ""
+    save_dir: str = ""
+    threads: int = 36
+    start_now: bool = True
+    pending_id: str = ""
+    total_bytes: int = 0
+    resume_capable: bool = True
+    referer: str = ""
+    user_agent: str = ""
+    cookie_header: str = ""
+
+
+@app.get("/api/filedm/settings")
+def api_filedm_get_settings():
+    return file_download_manager.get_settings()
+
+
+@app.post("/api/filedm/settings")
+def api_filedm_update_settings(payload: FileDmSettingsRequest):
+    return file_download_manager.update_settings(
+        intercept_enabled=payload.intercept_enabled,
+        default_threads=payload.default_threads,
+        save_dir=payload.save_dir,
+    )
+
+
+@app.post("/api/filedm/probe")
+def api_filedm_probe(payload: FileDmProbeRequest):
+    try:
+        return probe_remote_file(
+            url=payload.url,
+            referer=payload.referer,
+            user_agent=payload.user_agent,
+            cookie_header=payload.cookie_header,
+            suggested_filename=payload.suggested_filename,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"ไม่สามารถตรวจสอบไฟล์ได้: {exc}")
+
+
+@app.post("/api/filedm/intercept")
+def api_filedm_intercept(payload: FileDmInterceptRequest):
+    settings = file_download_manager.get_settings()
+    if not payload.force and not settings.get("intercept_enabled", True):
+        return {"intercepted": False, "reason": "disabled"}
+
+    pending = file_download_manager.create_pending_intercept(
+        url=payload.url,
+        suggested_filename=payload.suggested_filename,
+        referer=payload.referer,
+        user_agent=payload.user_agent,
+        cookie_header=payload.cookie_header,
+        file_size_hint=payload.file_size_hint,
+    )
+
+    desktop_shown = False
+    if callable(DESKTOP_SHOW_CALLBACK):
+        try:
+            DESKTOP_SHOW_CALLBACK("", "filedm", pending["pending_id"])
+            desktop_shown = True
+        except TypeError:
+            try:
+                DESKTOP_SHOW_CALLBACK()
+                desktop_shown = True
+            except Exception:
+                pass
+        except Exception:
+            pass
+
+    return {"intercepted": True, "pending": pending, "desktop_shown": desktop_shown}
+
+
+@app.get("/api/filedm/pending")
+def api_filedm_list_pending():
+    return {"items": file_download_manager.list_pending()}
+
+
+@app.get("/api/filedm/pending/{pending_id}")
+def api_filedm_get_pending(pending_id: str):
+    item = file_download_manager.get_pending(pending_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="ไม่พบรายการรอการยืนยันนี้")
+    return item
+
+
+@app.delete("/api/filedm/pending/{pending_id}")
+def api_filedm_discard_pending(pending_id: str):
+    removed = file_download_manager.pop_pending_raw(pending_id) is not None
+    return {"ok": removed}
+
+
+@app.post("/api/filedm/start")
+def api_filedm_start(payload: FileDmStartRequest):
+    try:
+        task_id = file_download_manager.enqueue(
+            url=payload.url,
+            filename=payload.filename,
+            save_dir=payload.save_dir,
+            threads=payload.threads,
+            referer=payload.referer,
+            user_agent=payload.user_agent,
+            cookie_header=payload.cookie_header,
+            start_now=payload.start_now,
+            total_bytes=payload.total_bytes,
+            resume_capable=payload.resume_capable,
+            pending_id=payload.pending_id,
+        )
+        return {"ok": True, "task_id": task_id}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"ไม่สามารถเริ่มดาวน์โหลดไฟล์ได้: {exc}")
+
+
+@app.get("/api/filedm/queue")
+def api_filedm_queue(category: str = Query("all")):
+    return {
+        "settings": file_download_manager.get_settings(),
+        "tasks": file_download_manager.list_tasks(category=category),
+        "pending": file_download_manager.list_pending(),
+    }
+
+
+@app.post("/api/filedm/pause/{task_id}")
+def api_filedm_pause(task_id: str):
+    return {"ok": file_download_manager.pause_task(task_id)}
+
+
+@app.post("/api/filedm/resume/{task_id}")
+def api_filedm_resume(task_id: str):
+    return {"ok": file_download_manager.resume_task(task_id)}
+
+
+@app.post("/api/filedm/cancel/{task_id}")
+def api_filedm_cancel(task_id: str):
+    return {"ok": file_download_manager.cancel_task(task_id)}
+
+
+@app.delete("/api/filedm/task/{task_id}")
+def api_filedm_delete(task_id: str):
+    return {"ok": file_download_manager.delete_task(task_id)}
+
+
+@app.post("/api/filedm/clear")
+def api_filedm_clear():
+    return {"removed": file_download_manager.clear_finished()}
+
+
+@app.post("/api/filedm/pick-dir")
+def api_filedm_pick_dir(initial_dir: str = Query(""), save_default: int = Query(0)):
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+
+        start_dir = initial_dir if (initial_dir and Path(initial_dir).exists()) else file_download_manager.get_settings()["save_dir"]
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        selected = filedialog.askdirectory(
+            title="เลือกโฟลเดอร์ปลายทางสำหรับบันทึกไฟล์ — XT Downloader",
+            initialdir=start_dir,
+        )
+        root.destroy()
+        if not selected:
+            return {"cancelled": True, "save_dir": start_dir}
+        if save_default:
+            file_download_manager.update_settings(save_dir=selected)
+        return {"cancelled": False, "save_dir": selected}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"ไม่สามารถเปิดหน้าต่างเลือกโฟลเดอร์ได้: {exc}")
+
+
+@app.post("/api/filedm/open-file/{task_id}")
+def api_filedm_open_file(task_id: str, reveal: int = Query(1)):
+    task = file_download_manager.get_task(task_id)
+    if not task or not task.get("output_path"):
+        raise HTTPException(status_code=404, detail="ไม่พบไฟล์ที่ดาวน์โหลดเสร็จแล้ว")
+    fp = Path(task["output_path"])
+    if not fp.exists():
+        raise HTTPException(status_code=404, detail="ไฟล์ถูกย้ายหรือลบไปแล้ว")
+    try:
+        if reveal:
+            subprocess.Popen(["explorer", "/select,", str(fp)])
+        else:
+            os.startfile(str(fp))
+        return {"ok": True}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"ไม่สามารถเปิดไฟล์ได้: {exc}")
+
+
 class DesktopShowRequest(BaseModel):
     url: str = ""
+    tab: str = ""
+    pending_id: str = ""
 
 
 @app.post("/api/desktop/show")
 def api_desktop_show(payload: DesktopShowRequest | None = None):
     url = (payload.url or "").strip() if payload else ""
+    tab = (payload.tab or "").strip() if payload else ""
+    pending_id = (payload.pending_id or "").strip() if payload else ""
     if callable(DESKTOP_SHOW_CALLBACK):
         try:
-            DESKTOP_SHOW_CALLBACK(url)
+            DESKTOP_SHOW_CALLBACK(url, tab, pending_id)
             return {"ok": True, "shown": True}
         except TypeError:
             try:
@@ -1416,7 +1644,7 @@ def api_desktop_show(payload: DesktopShowRequest | None = None):
 
 @app.get("/api/health")
 def api_health():
-    return {"status": "ok", "app": "XT Downloader", "version": "4.6.1"}
+    return {"status": "ok", "app": "XT Downloader", "version": "4.7.0"}
 
 
 # Serve static frontend assets and bundled fonts

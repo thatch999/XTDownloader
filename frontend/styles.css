@@ -174,6 +174,10 @@ body {
   grid-template-columns: repeat(5, 1fr);
 }
 
+.main-nav-6 {
+  grid-template-columns: repeat(6, 1fr);
+}
+
 .nav-tab {
   height: 44px;
   border: none;
@@ -2684,4 +2688,234 @@ body {
   .btn {
     width: 100%;
   }
+}
+
+
+/* ========================================================================= */
+/* Universal File Download Manager (36 Threads — ดาวน์โหลดไฟล์)               */
+/* ========================================================================= */
+.filedm-intercept-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.filedm-intercept-toggle input {
+  display: none;
+}
+.filedm-toggle-slider {
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: #334155;
+  position: relative;
+  transition: background 0.2s;
+  flex-shrink: 0;
+}
+.filedm-toggle-slider::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.2s;
+}
+.filedm-intercept-toggle input:checked + .filedm-toggle-slider {
+  background: #22c55e;
+}
+.filedm-intercept-toggle input:checked + .filedm-toggle-slider::after {
+  transform: translateX(16px);
+}
+
+.filedm-toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+}
+.filedm-dir-inline,
+.filedm-threads-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.filedm-meta-lbl {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.filedm-thread-select {
+  height: 34px;
+  min-width: 150px;
+  padding: 0 10px;
+  font-size: 0.84rem;
+}
+
+.filedm-cat-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.filedm-cat-btn {
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.filedm-cat-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--blue-primary);
+}
+.filedm-cat-btn.active {
+  background: var(--blue-primary);
+  border-color: var(--blue-primary);
+  color: #ffffff;
+}
+
+.filedm-seg-track-36 {
+  display: flex;
+  width: 100%;
+  height: 16px;
+  background: #0b0f19;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 5px;
+  overflow: hidden;
+  gap: 1px;
+  padding: 1px;
+}
+.filedm-seg-track-36 .idm-seg-slot {
+  height: 100%;
+  min-width: 2px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.filedm-action-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.filedm-mini-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.filedm-mini-btn:hover {
+  border-color: var(--blue-primary);
+}
+.filedm-mini-btn.ok {
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #4ade80;
+}
+.filedm-mini-btn.warn {
+  border-color: rgba(250, 204, 21, 0.45);
+  color: #facc15;
+}
+.filedm-mini-btn.danger {
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #f87171;
+}
+
+/* Save Dialog Modal */
+.filedm-save-card {
+  max-width: 600px;
+}
+.filedm-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 0;
+}
+.filedm-info-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(37, 99, 235, 0.08);
+  border: 1px solid rgba(59, 130, 246, 0.25);
+}
+.filedm-file-icon {
+  font-size: 2rem;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.7);
+  flex-shrink: 0;
+}
+.filedm-info-meta {
+  min-width: 0;
+  flex: 1;
+}
+.filedm-meta-badges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.filedm-badge-blue,
+.filedm-badge-green,
+.filedm-badge-warn,
+.filedm-badge-gray {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.filedm-badge-blue {
+  background: rgba(37, 99, 235, 0.22);
+  color: #93c5fd;
+}
+.filedm-badge-green {
+  background: rgba(34, 197, 94, 0.18);
+  color: #4ade80;
+}
+.filedm-badge-warn {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+}
+.filedm-badge-gray {
+  background: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+.filedm-url-preview {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

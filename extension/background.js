@@ -277,16 +277,31 @@ if (chrome.alarms && chrome.alarms.onAlarm) {
   });
 }
 
+function registerContextMenus() {
+  try {
+    if (!chrome.contextMenus) return;
+    chrome.contextMenus.removeAll(() => {
+      chrome.contextMenus.create({
+        id: "xt-download-link-36",
+        title: "⬇ ดาวน์โหลดด้วย XT Downloader (36 เธรด)",
+        contexts: ["link", "image", "audio", "video"],
+      });
+    });
+  } catch {}
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   ensureHeartbeatAlarm();
   sendHeartbeat();
   injectBridgeIntoLocalTabs();
+  registerContextMenus();
 });
 if (chrome.runtime.onStartup) {
   chrome.runtime.onStartup.addListener(() => {
     ensureHeartbeatAlarm();
     sendHeartbeat();
     injectBridgeIntoLocalTabs();
+    registerContextMenus();
   });
 }
 if (chrome.permissions && chrome.permissions.onAdded) {
@@ -658,6 +673,97 @@ async function sendToLocalServer(payload) {
     throw new Error(data.detail || `Server error HTTP ${resp.status}`);
   }
   return data;
+}
+
+async function sendInterceptToLocalServer({
+  url,
+  suggestedFilename = "",
+  referer = "",
+  fileSizeHint = 0,
+  force = false,
+}) {
+  const { header } = await getCookiesForUrls([url, referer]);
+  const resp = await fetch(`${SERVER_BASE}/api/filedm/intercept`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      url,
+      suggested_filename: suggestedFilename,
+      referer,
+      user_agent: (typeof navigator !== "undefined" && navigator.userAgent) || "",
+      cookie_header: header,
+      file_size_hint: fileSizeHint > 0 ? fileSizeHint : 0,
+      force,
+    }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  return resp.ok && Boolean(data && data.intercepted);
+}
+
+// Right-click menu: "⬇ ดาวน์โหลดด้วย XT Downloader (36 เธรด)"
+if (chrome.contextMenus && chrome.contextMenus.onClicked) {
+  chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+    if (info.menuItemId !== "xt-download-link-36") return;
+    const targetUrl = info.linkUrl || info.srcUrl || "";
+    if (!targetUrl || !targetUrl.startsWith("http")) return;
+    try {
+      await sendInterceptToLocalServer({
+        url: targetUrl,
+        referer: info.pageUrl || tab?.url || "",
+        force: true,
+      });
+    } catch {}
+  });
+}
+
+// Universal Browser Download Interception (IDM-style: catches .pdf, .zip, .exe, .iso, etc.)
+if (chrome.downloads && chrome.downloads.onCreated) {
+  chrome.downloads.onCreated.addListener(async (downloadItem) => {
+    try {
+      const dlUrl = downloadItem.finalUrl || downloadItem.url || "";
+      if (!dlUrl || !dlUrl.startsWith("http")) return;
+      if (isLocalWebAppUrl(dlUrl)) return;
+
+      // Respect local toggle (default true)
+      const stored = await chrome.storage.local.get("xt_intercept_enabled").catch(() => ({}));
+      if (stored && stored.xt_intercept_enabled === false) return;
+
+      // Quick health + settings check (1.2s timeout — if app is closed, browser downloads normally!)
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 1200);
+      let serverSettings = null;
+      try {
+        const sr = await fetch(`${SERVER_BASE}/api/filedm/settings`, { signal: ctrl.signal });
+        if (sr.ok) serverSettings = await sr.json();
+      } catch {
+        return;
+      } finally {
+        clearTimeout(timer);
+      }
+
+      if (!serverSettings || serverSettings.intercept_enabled === false) return;
+
+      // Cancel browser's built-in download & hand over to XT Downloader 36-thread Save Dialog!
+      try {
+        await chrome.downloads.cancel(downloadItem.id);
+        await chrome.downloads.erase({ id: downloadItem.id });
+      } catch {}
+
+      let suggested = "";
+      if (downloadItem.filename) {
+        const parts = String(downloadItem.filename).split(/[\\/]/);
+        suggested = parts[parts.length - 1] || "";
+      }
+
+      await sendInterceptToLocalServer({
+        url: dlUrl,
+        suggestedFilename: suggested,
+        referer: downloadItem.referrer || "",
+        fileSizeHint: downloadItem.fileSize > 0 ? downloadItem.fileSize : 0,
+        force: false,
+      });
+    } catch {}
+  });
 }
 
 // Message Router for Popup & Content Scripts (including iframes)

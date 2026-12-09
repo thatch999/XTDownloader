@@ -217,6 +217,9 @@
         if (String(entry.tag || "").toUpperCase() === "XT-EXT" && typeof window._xtPollIdmQueueNow === "function") {
           window._xtPollIdmQueueNow();
         }
+        if (String(entry.tag || "").toUpperCase() === "FILE-DM" && typeof window._xtPollFileDmNow === "function") {
+          window._xtPollFileDmNow();
+        }
       } catch {}
     };
     es.onerror = () => {

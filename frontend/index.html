@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=5.1" />
+  <link rel="stylesheet" href="/static/styles.css?v=5.4" />
   <link rel="stylesheet" href="/static/pikachu-theme.css?v=5.1" />
   <link rel="stylesheet" href="/static/desktop-shell.css?v=5.1" />
 </head>
@@ -39,9 +39,12 @@
     </header>
 
     <!-- Main Navigation Tabs -->
-    <nav class="main-nav main-nav-5" role="tablist" aria-label="เมนูหลัก">
+    <nav class="main-nav main-nav-6" role="tablist" aria-label="เมนูหลัก">
       <button class="nav-tab active" type="button" role="tab" aria-selected="true" data-tab="downloader">
         ⬇ ดาวน์โหลดสื่อ
+      </button>
+      <button class="nav-tab" type="button" role="tab" aria-selected="false" data-tab="filedm">
+        ⚡ ดาวน์โหลดไฟล์
       </button>
       <button class="nav-tab" type="button" role="tab" aria-selected="false" data-tab="stems">
         🎵 ถอดเสียง AI
@@ -230,7 +233,87 @@
       </div>
 
       <!-- ================================================================ -->
-      <!-- TAB 2: AI Stem Separation (Demucs v4)                            -->
+      <!-- TAB 2: Universal File Downloader (Up to 36 Threads — All Files)  -->
+      <!-- ================================================================ -->
+      <div id="tab-filedm" class="tab-panel hidden">
+        <section class="card">
+          <div class="card-top-bar">
+            <div>
+              <h2 class="section-title">⚡ ดาวน์โหลดไฟล์ทุกชนิด (สูงสุด 36 เธรด)</h2>
+              <p class="section-desc">รองรับไฟล์ทุกประเภท (PDF, ZIP, RAR, EXE, ISO, APK, เอกสาร, ฯลฯ) พร้อมหยุดชั่วคราว/โหลดต่อ และดักจับไฟล์จากเบราว์เซอร์อัตโนมัติ</p>
+            </div>
+            <label class="filedm-intercept-toggle" title="เมื่อเปิดไว้ การกดโหลดไฟล์บนเบราว์เซอร์จะเด้งหน้าต่าง XT Downloader ขึ้นมาให้เลือกที่เซฟไฟล์ทันที">
+              <input id="filedm-intercept-chk" type="checkbox" checked />
+              <span class="filedm-toggle-slider"></span>
+              <span class="filedm-toggle-text">🧲 ดักจับไฟล์จากเบราว์เซอร์</span>
+            </label>
+          </div>
+
+          <div class="input-row">
+            <div class="input-wrapper">
+              <input
+                id="filedm-url-input"
+                type="url"
+                placeholder="วางลิงก์ดาวน์โหลดไฟล์ใดก็ได้ (https://.../file.pdf, .zip, .exe, .iso)..."
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+            <button id="filedm-paste-btn" class="btn btn-secondary" type="button">วางลิงก์</button>
+            <button id="filedm-add-btn" class="btn btn-primary" type="button">
+              <span class="btn-label">⬇ ตรวจสอบ &amp; ดาวน์โหลด</span>
+            </button>
+          </div>
+
+          <div class="filedm-toolbar-row">
+            <div class="filedm-dir-inline">
+              <span class="filedm-meta-lbl">โฟลเดอร์เซฟเริ่มต้น:</span>
+              <code id="filedm-default-dir" class="idm-dir-path">กำลังโหลด...</code>
+              <button id="filedm-pick-default-dir-btn" class="btn btn-secondary btn-sm" type="button">📂 เปลี่ยน</button>
+            </div>
+            <div class="filedm-threads-inline">
+              <label for="filedm-default-threads" class="filedm-meta-lbl">เธรดเริ่มต้น:</label>
+              <select id="filedm-default-threads" class="quality-select filedm-thread-select">
+                <option value="36" selected>36 เธรด (สูงสุด)</option>
+                <option value="32">32 เธรด</option>
+                <option value="24">24 เธรด</option>
+                <option value="16">16 เธรด</option>
+                <option value="8">8 เธรด</option>
+                <option value="4">4 เธรด</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="filedm-alert" class="alert hidden" role="alert"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-top-bar">
+            <div class="idm-title-group">
+              <h3 class="card-heading">รายการดาวน์โหลดไฟล์</h3>
+              <span id="filedm-count-badge" class="count-pill">0 งาน</span>
+            </div>
+            <button id="filedm-clear-btn" class="text-btn" type="button">ล้างงานที่เสร็จแล้ว</button>
+          </div>
+
+          <div class="filedm-cat-bar" role="tablist" aria-label="หมวดหมู่ไฟล์">
+            <button class="filedm-cat-btn active" type="button" data-cat="all">ทั้งหมด</button>
+            <button class="filedm-cat-btn" type="button" data-cat="documents">📄 เอกสาร</button>
+            <button class="filedm-cat-btn" type="button" data-cat="compressed">📦 ไฟล์บีบอัด</button>
+            <button class="filedm-cat-btn" type="button" data-cat="programs">💿 โปรแกรม</button>
+            <button class="filedm-cat-btn" type="button" data-cat="media">🎬 วิดีโอ/เสียง</button>
+            <button class="filedm-cat-btn" type="button" data-cat="other">📁 อื่นๆ</button>
+          </div>
+
+          <div id="filedm-empty" class="idm-empty-state">
+            <p>ยังไม่มีรายการดาวน์โหลดไฟล์ — วางลิงก์ด้านบน หรือกดโหลดไฟล์ใดๆ บนเบราว์เซอร์ (Chrome / Edge / Firefox) ระบบจะเด้งหน้าต่างให้เลือกที่เซฟไฟล์ทันที!</p>
+          </div>
+          <ul id="filedm-queue-list" class="idm-queue-list hidden"></ul>
+        </section>
+      </div>
+
+      <!-- ================================================================ -->
+      <!-- TAB 3: AI Stem Separation (Demucs v4)                            -->
       <!-- ================================================================ -->
       <div id="tab-stems" class="tab-panel hidden">
         <section class="card">
@@ -1214,7 +1297,71 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=5.3"></script>
+  <!-- ================================================================ -->
+  <!-- MODAL: Universal File Save Dialog (IDM-style Popup)              -->
+  <!-- ================================================================ -->
+  <div id="filedm-save-modal" class="xt-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="filedm-modal-title">
+    <div class="xt-modal-card filedm-save-card">
+      <div class="xt-modal-header">
+        <div>
+          <h3 id="filedm-modal-title" class="xt-modal-title">⚡ ข้อมูลไฟล์ดาวน์โหลด</h3>
+          <p id="filedm-modal-subtitle" class="xt-modal-sub">เลือกชื่อไฟล์ โฟลเดอร์ปลายทาง และจำนวนเธรดก่อนเริ่มดาวน์โหลด</p>
+        </div>
+        <button id="filedm-modal-close" class="icon-btn" type="button" aria-label="ปิด">✕</button>
+      </div>
+
+      <div class="filedm-modal-body">
+        <div class="filedm-info-banner">
+          <div id="filedm-modal-icon" class="filedm-file-icon">📄</div>
+          <div class="filedm-info-meta">
+            <div class="filedm-meta-badges">
+              <span id="filedm-modal-size" class="filedm-badge-blue">กำลังตรวจสอบขนาด...</span>
+              <span id="filedm-modal-resume" class="filedm-badge-green">Resume: รองรับ</span>
+              <span id="filedm-modal-cat" class="filedm-badge-gray">เอกสาร</span>
+            </div>
+            <div id="filedm-modal-url" class="filedm-url-preview">https://...</div>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label for="filedm-modal-filename" class="control-label">ชื่อไฟล์ (แก้ไขได้)</label>
+          <input id="filedm-modal-filename" class="ext-path-input" type="text" spellcheck="false" />
+        </div>
+
+        <div class="control-group">
+          <label for="filedm-modal-savedir" class="control-label">บันทึกไว้ที่ (Save As)</label>
+          <div class="ext-path-copy-row">
+            <input id="filedm-modal-savedir" class="ext-path-input" type="text" readonly />
+            <button id="filedm-modal-pickdir" class="btn btn-secondary btn-sm" type="button">📂 เลือกโฟลเดอร์...</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label for="filedm-modal-threads" class="control-label">ความเร็วการเชื่อมต่อ (จำนวนเธรด)</label>
+          <select id="filedm-modal-threads" class="quality-select">
+            <option value="36" selected>36 เธรด — เร็วสูงสุด (แนะนำ)</option>
+            <option value="32">32 เธรด</option>
+            <option value="24">24 เธรด</option>
+            <option value="16">16 เธรด</option>
+            <option value="8">8 เธรด</option>
+            <option value="4">4 เธรด</option>
+            <option value="1">1 เธรด (Single Stream)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="xt-modal-footer">
+        <button id="filedm-modal-cancel" class="btn btn-secondary" type="button">✕ ยกเลิก</button>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button id="filedm-modal-queue" class="btn btn-secondary" type="button">🕒 เพิ่มเข้าคิว</button>
+          <button id="filedm-modal-start" class="btn btn-primary" type="button">⬇ เริ่มดาวน์โหลดทันที</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=5.4"></script>
+  <script src="/static/filedm.js?v=1.0"></script>
   <script src="/static/editor.js?v=4.2"></script>
   <script src="/static/dubber.js?v=4.2"></script>
   <script src="/static/pikachu-theme.js?v=5.1"></script>
