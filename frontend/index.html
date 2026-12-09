@@ -206,6 +206,10 @@
               <span id="idm-dir-label" class="idm-path-val">Downloads\XT Downloader</span>
             </div>
             <div class="idm-path-actions">
+              <select id="media-threads-select" class="quality-select filedm-thread-select" title="เลือกจำนวนเธรดสำหรับดาวน์โหลดสื่อ (8 เธรดเสถียรกว่าสำหรับเว็บสตรีม / 36 เธรดเร็วสูงสุด)">
+                <option value="8" selected>8 เธรด (เสถียร)</option>
+                <option value="36">36 เธรด (เร็วสูงสุด)</option>
+              </select>
               <button id="idm-pick-dir-btn" class="btn btn-secondary btn-sm" type="button">📂 เปลี่ยนโฟลเดอร์</button>
               <button id="idm-open-dir-btn" class="btn btn-secondary btn-sm" type="button">📁 เปิดโฟลเดอร์</button>
               <button id="ext-reopen-wizard-btn" class="btn btn-secondary btn-sm hidden" type="button" title="เปิดตัวช่วยติดตั้ง / โหลดไฟล์ Extension (.ZIP)">
@@ -1637,7 +1641,7 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=5.7"></script>
+  <script src="/static/app.js?v=5.8"></script>
   <script src="/static/filedm.js?v=1.0"></script>
   <script src="/static/torrent.js?v=1.1"></script>
   <script src="/static/editor.js?v=4.2"></script>

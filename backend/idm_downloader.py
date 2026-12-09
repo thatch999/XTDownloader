@@ -36,6 +36,14 @@ DEFAULT_UA = (
 )
 
 
+def get_media_threads() -> int:
+    try:
+        val = int(load_settings().get("media_threads") or 8)
+        return 36 if val >= 36 else 8
+    except Exception:
+        return 8
+
+
 def get_download_dir() -> Path:
     settings = load_settings()
     d = Path(settings.get("download_dir") or (Path.home() / "Downloads" / "XT Downloader"))
@@ -532,7 +540,8 @@ class IdmDownloadManager:
         mode = "mp3" if str(mode).lower().strip() == "mp3" else "mp4"
         resolved_kind = guess_kind(url, kind)
         clean_title = (title or "").strip() or guess_title_from_url(url)
-        threads = max(1, min(int(threads or 36), 36))
+        configured = get_media_threads()
+        threads = max(1, min(configured, 36))
         init_conns = threads
 
         task_id = uuid.uuid4().hex[:12]

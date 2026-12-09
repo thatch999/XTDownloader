@@ -407,13 +407,15 @@ class DownloadManager:
                         message="กำลังแปลง/รวมไฟล์ด้วย FFmpeg...",
                     )
 
+            from backend.idm_downloader import get_media_threads
+
             outtmpl = str(task_dir / "%(id)s.%(ext)s")
             ydl_opts: Dict[str, Any] = {
                 "outtmpl": outtmpl,
                 "noplaylist": True,
                 "quiet": True,
                 "no_warnings": True,
-                "concurrent_fragment_downloads": 36,
+                "concurrent_fragment_downloads": get_media_threads(),
                 "progress_hooks": [progress_hook],
                 "postprocessor_hooks": [postprocessor_hook],
                 "socket_timeout": 30,

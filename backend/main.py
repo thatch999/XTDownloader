@@ -34,7 +34,7 @@ from backend.dubber import (
     test_translator_connection,
 )
 from backend.file_downloader import file_download_manager, probe_remote_file
-from backend.idm_downloader import get_download_dir, idm_manager, probe_hls_manifest
+from backend.idm_downloader import get_download_dir, get_media_threads, idm_manager, probe_hls_manifest
 from backend.torrent_manager import inspect_torrent_bytes, torrent_manager
 from backend.live_log import emit_log, live_log
 from backend.paths import APP_DIR, DATA_DIR
@@ -462,10 +462,23 @@ def api_ext_download(payload: ExtDownloadRequest):
         raise HTTPException(status_code=500, detail=f"ไม่สามารถเริ่มงานดาวน์โหลดได้: {exc}")
 
 
+class ExtSettingsRequest(BaseModel):
+    media_threads: int = 8
+
+
+@app.post("/api/ext/settings")
+def api_ext_settings(payload: ExtSettingsRequest):
+    threads = 36 if int(payload.media_threads or 8) >= 36 else 8
+    save_settings({"media_threads": threads})
+    emit_log("XT-EXT", f"ปรับจำนวนเธรดดาวน์โหลดสื่อเป็น {threads} เธรด", level="ok")
+    return {"ok": True, "media_threads": threads}
+
+
 @app.get("/api/ext/queue")
 def api_ext_queue():
     return {
         "download_dir": str(get_download_dir()),
+        "media_threads": get_media_threads(),
         "tasks": idm_manager.list_tasks(),
     }
 

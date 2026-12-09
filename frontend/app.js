@@ -640,6 +640,7 @@
   // XT Downloader Extension Queue Panel & Live Install Checker
   const idmCountBadge = document.getElementById("idm-count-badge");
   const idmDirLabel = document.getElementById("idm-dir-label");
+  const mediaThreadsSelect = document.getElementById("media-threads-select");
   const idmPickDirBtn = document.getElementById("idm-pick-dir-btn");
   const idmOpenDirBtn = document.getElementById("idm-open-dir-btn");
   const idmClearBtn = document.getElementById("idm-clear-btn");
@@ -923,6 +924,9 @@
     if (idmDirLabel && data.download_dir) {
       idmDirLabel.textContent = data.download_dir;
     }
+    if (mediaThreadsSelect && data.media_threads && document.activeElement !== mediaThreadsSelect) {
+      mediaThreadsSelect.value = String(data.media_threads);
+    }
     const tasks = data.tasks || [];
     if (idmCountBadge) {
       idmCountBadge.textContent = `${tasks.length} งาน`;
@@ -1156,6 +1160,16 @@
 
   if (idmQueueList) {
     pollIdmQueue();
+  }
+  if (mediaThreadsSelect) {
+    mediaThreadsSelect.addEventListener("change", () => {
+      const threads = parseInt(mediaThreadsSelect.value, 10) || 8;
+      fetch("/api/ext/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ media_threads: threads }),
+      }).catch(() => {});
+    });
   }
   if (idmPickDirBtn) {
     idmPickDirBtn.addEventListener("click", async () => {
