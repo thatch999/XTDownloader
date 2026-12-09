@@ -159,7 +159,15 @@
 
   const sbRight = document.createElement("div");
   sbRight.className = "win-sb-right";
-  sbRight.innerHTML = "<span>XT Downloader v4.6.0</span>";
+  const sbVerSpan = document.createElement("span");
+  sbVerSpan.textContent = "XT Downloader v4.7.0";
+  sbRight.appendChild(sbVerSpan);
+  fetch("/api/health", { cache: "no-store" })
+    .then((r) => r.json())
+    .then((d) => {
+      if (d && d.version) sbVerSpan.textContent = `XT Downloader v${d.version}`;
+    })
+    .catch(() => {});
 
   statusbar.appendChild(sbLeft);
   statusbar.appendChild(sbLogBtn);

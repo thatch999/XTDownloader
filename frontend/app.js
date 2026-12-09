@@ -6,6 +6,7 @@
   const navTabs = document.querySelectorAll(".nav-tab");
   const tabPanels = {
     downloader: document.getElementById("tab-downloader"),
+    filedm: document.getElementById("tab-filedm"),
     stems: document.getElementById("tab-stems"),
     converter: document.getElementById("tab-converter"),
     editor: document.getElementById("tab-editor"),
@@ -21,8 +22,11 @@
         t.setAttribute("aria-selected", String(isActive));
       });
       Object.entries(tabPanels).forEach(([key, panel]) => {
-        panel.classList.toggle("hidden", key !== target);
+        if (panel) panel.classList.toggle("hidden", key !== target);
       });
+      if (target === "filedm" && typeof window._xtPollFileDmNow === "function") {
+        window._xtPollFileDmNow();
+      }
     });
   });
 
