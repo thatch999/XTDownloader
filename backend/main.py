@@ -35,6 +35,7 @@ from backend.dubber import (
 )
 from backend.file_downloader import file_download_manager, probe_remote_file
 from backend.idm_downloader import get_download_dir, idm_manager, probe_hls_manifest
+from backend.torrent_manager import inspect_torrent_bytes, torrent_manager
 from backend.live_log import emit_log, live_log
 from backend.paths import APP_DIR, DATA_DIR
 from backend.project_store import (
@@ -104,7 +105,7 @@ def get_temp_downloads_size() -> int:
     return total
 
 
-app = FastAPI(title="XT Downloader", version="4.7.0")
+app = FastAPI(title="XT Downloader", version="4.8.0")
 
 
 @app.middleware("http")
@@ -122,7 +123,7 @@ if _startup_cleanup["freed_bytes"] > 0:
         f"ล้างไฟล์ชั่วคราวเก่าจากรอบก่อนอัตโนมัติ: {_startup_cleanup['freed_bytes'] / (1024**2):.1f} MB",
         level="ok",
     )
-emit_log("SERVER", "XT Downloader v4.7.0 พร้อมใช้งานที่ http://localhost:8000", level="ok")
+emit_log("SERVER", "XT Downloader v4.8.0 พร้อมใช้งานที่ http://localhost:8000", level="ok")
 
 app.add_middleware(
     CORSMiddleware,
@@ -1616,6 +1617,242 @@ def api_filedm_open_file(task_id: str, reveal: int = Query(1)):
         raise HTTPException(status_code=500, detail=f"ไม่สามารถเปิดไฟล์ได้: {exc}")
 
 
+# ---------------------------------------------------------------------------
+# BitTorrent Client Endpoints (libtorrent 2.x — ดาวน์โหลดบิท)
+# ---------------------------------------------------------------------------
+
+
+class TorrentSettingsRequest(BaseModel):
+    save_dir: str | None = None
+    download_limit_kbps: int | None = None
+    upload_limit_kbps: int | None = None
+    stop_on_complete: bool | None = None
+    sequential_default: bool | None = None
+
+
+class TorrentMagnetRequest(BaseModel):
+    magnet_uri: str
+    save_dir: str = ""
+    sequential: bool = False
+    stop_on_complete: bool = True
+
+
+class TorrentConfirmRequest(BaseModel):
+    pending_id: str
+    save_dir: str = ""
+    selected_indices: List[int] | None = None
+    sequential: bool = False
+    stop_on_complete: bool = True
+
+
+class TorrentInterceptRequest(BaseModel):
+    url: str
+    referer: str = ""
+    user_agent: str = ""
+    cookie_header: str = ""
+
+
+class TorrentFilePriorityRequest(BaseModel):
+    priorities: dict
+
+
+class TorrentSequentialRequest(BaseModel):
+    enabled: bool = True
+
+
+@app.get("/api/torrent/settings")
+def api_torrent_get_settings():
+    return torrent_manager.get_settings()
+
+
+@app.post("/api/torrent/settings")
+def api_torrent_update_settings(payload: TorrentSettingsRequest):
+    return torrent_manager.update_settings(
+        save_dir=payload.save_dir,
+        download_limit_kbps=payload.download_limit_kbps,
+        upload_limit_kbps=payload.upload_limit_kbps,
+        stop_on_complete=payload.stop_on_complete,
+        sequential_default=payload.sequential_default,
+    )
+
+
+@app.post("/api/torrent/inspect-file")
+async def api_torrent_inspect_file(file: UploadFile = File(...)):
+    try:
+        raw = await file.read()
+        preview = inspect_torrent_bytes(raw)
+        settings = torrent_manager.get_settings()
+        import uuid as _uuid
+
+        pid = _uuid.uuid4().hex[:12]
+        entry = {
+            "pending_id": pid,
+            "kind": "file",
+            "magnet_uri": "",
+            "torrent_bytes": raw,
+            "save_dir": settings["save_dir"],
+            "stop_on_complete": settings["stop_on_complete"],
+            "sequential": settings["sequential_default"],
+            "created_at": time.time(),
+            **preview,
+        }
+        with torrent_manager._lock:
+            torrent_manager._pending[pid] = entry
+        return torrent_manager._public_pending(entry)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"ไม่สามารถอ่านไฟล์ .torrent ได้: {exc}")
+    finally:
+        await file.close()
+
+
+@app.post("/api/torrent/add-magnet")
+def api_torrent_add_magnet(payload: TorrentMagnetRequest):
+    try:
+        return torrent_manager.add_magnet(
+            magnet_uri=payload.magnet_uri,
+            save_dir=payload.save_dir,
+            sequential=payload.sequential,
+            stop_on_complete=payload.stop_on_complete,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"ไม่สามารถเพิ่ม Magnet Link ได้: {exc}")
+
+
+@app.post("/api/torrent/confirm")
+def api_torrent_confirm(payload: TorrentConfirmRequest):
+    try:
+        return torrent_manager.confirm_pending(
+            pending_id=payload.pending_id,
+            save_dir=payload.save_dir,
+            selected_indices=payload.selected_indices,
+            sequential=payload.sequential,
+            stop_on_complete=payload.stop_on_complete,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"ไม่สามารถเริ่มดาวน์โหลดบิทได้: {exc}")
+
+
+@app.post("/api/torrent/intercept")
+def api_torrent_intercept(payload: TorrentInterceptRequest):
+    try:
+        pending = torrent_manager.create_pending_intercept(
+            url=payload.url,
+            referer=payload.referer,
+            user_agent=payload.user_agent,
+            cookie_header=payload.cookie_header,
+        )
+        desktop_shown = False
+        if callable(DESKTOP_SHOW_CALLBACK):
+            try:
+                DESKTOP_SHOW_CALLBACK("", "torrent", pending["pending_id"])
+                desktop_shown = True
+            except Exception:
+                pass
+        return {"intercepted": True, "pending": pending, "desktop_shown": desktop_shown}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"ไม่สามารถรับไฟล์บิทได้: {exc}")
+
+
+@app.get("/api/torrent/pending/{pending_id}")
+def api_torrent_get_pending(pending_id: str):
+    item = torrent_manager.get_pending(pending_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="ไม่พบรายการบิทที่รอยืนยัน")
+    return item
+
+
+@app.delete("/api/torrent/pending/{pending_id}")
+def api_torrent_discard_pending(pending_id: str):
+    return {"ok": torrent_manager.pop_pending_raw(pending_id) is not None}
+
+
+@app.get("/api/torrent/queue")
+def api_torrent_queue(status: str = Query("all")):
+    return {
+        "settings": torrent_manager.get_settings(),
+        "torrents": torrent_manager.list_torrents(status_filter=status),
+        "pending": torrent_manager.list_pending(),
+    }
+
+
+@app.get("/api/torrent/files/{info_hash}")
+def api_torrent_files(info_hash: str):
+    return {"info_hash": info_hash, "files": torrent_manager.get_files(info_hash)}
+
+
+@app.post("/api/torrent/file-priority/{info_hash}")
+def api_torrent_file_priority(info_hash: str, payload: TorrentFilePriorityRequest):
+    ok = torrent_manager.set_file_priorities(info_hash, payload.priorities)
+    return {"ok": ok}
+
+
+@app.post("/api/torrent/pause/{info_hash}")
+def api_torrent_pause(info_hash: str):
+    return {"ok": torrent_manager.pause(info_hash)}
+
+
+@app.post("/api/torrent/resume/{info_hash}")
+def api_torrent_resume(info_hash: str):
+    return {"ok": torrent_manager.resume(info_hash)}
+
+
+@app.post("/api/torrent/sequential/{info_hash}")
+def api_torrent_sequential(info_hash: str, payload: TorrentSequentialRequest):
+    return {"ok": torrent_manager.set_sequential(info_hash, payload.enabled)}
+
+
+@app.delete("/api/torrent/{info_hash}")
+def api_torrent_remove(info_hash: str, delete_files: int = Query(0)):
+    return {"ok": torrent_manager.remove(info_hash, delete_files=bool(delete_files))}
+
+
+@app.post("/api/torrent/pick-dir")
+def api_torrent_pick_dir(initial_dir: str = Query(""), save_default: int = Query(0)):
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+
+        start_dir = initial_dir if (initial_dir and Path(initial_dir).exists()) else torrent_manager.get_settings()["save_dir"]
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        selected = filedialog.askdirectory(
+            title="เลือกโฟลเดอร์ปลายทางสำหรับไฟล์บิท — XT Downloader",
+            initialdir=start_dir,
+        )
+        root.destroy()
+        if not selected:
+            return {"cancelled": True, "save_dir": start_dir}
+        if save_default:
+            torrent_manager.update_settings(save_dir=selected)
+        return {"cancelled": False, "save_dir": selected}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"ไม่สามารถเปิดหน้าต่างเลือกโฟลเดอร์ได้: {exc}")
+
+
+@app.post("/api/torrent/open-dir/{info_hash}")
+def api_torrent_open_dir(info_hash: str):
+    target = torrent_manager.get_save_path(info_hash)
+    if not target or not target.exists():
+        raise HTTPException(status_code=404, detail="ไม่พบโฟลเดอร์หรือไฟล์ของงานบิทนี้")
+    try:
+        if target.is_file():
+            subprocess.Popen(["explorer", "/select,", str(target)])
+        else:
+            os.startfile(str(target))
+        return {"ok": True}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"ไม่สามารถเปิดโฟลเดอร์ได้: {exc}")
+
+
 class DesktopShowRequest(BaseModel):
     url: str = ""
     tab: str = ""
@@ -1644,7 +1881,7 @@ def api_desktop_show(payload: DesktopShowRequest | None = None):
 
 @app.get("/api/health")
 def api_health():
-    return {"status": "ok", "app": "XT Downloader", "version": "4.7.0"}
+    return {"status": "ok", "app": "XT Downloader", "version": "4.8.0"}
 
 
 # Serve static frontend assets and bundled fonts

@@ -398,12 +398,20 @@ def main() -> None:
 
                 if pending_id:
                     safe_pid = _json.dumps(pending_id)
-                    js = (
-                        "(() => {"
-                        "const tabBtn = document.querySelector('[data-tab=\"filedm\"]'); if (tabBtn) tabBtn.click();"
-                        f"if (typeof window.xtOpenFileDmDialog === 'function') window.xtOpenFileDmDialog({safe_pid});"
-                        "})();"
-                    )
+                    if tab == "torrent":
+                        js = (
+                            "(() => {"
+                            "const tabBtn = document.querySelector('[data-tab=\"torrent\"]'); if (tabBtn) tabBtn.click();"
+                            f"if (typeof window.xtOpenTorrentDialog === 'function') window.xtOpenTorrentDialog({safe_pid});"
+                            "})();"
+                        )
+                    else:
+                        js = (
+                            "(() => {"
+                            "const tabBtn = document.querySelector('[data-tab=\"filedm\"]'); if (tabBtn) tabBtn.click();"
+                            f"if (typeof window.xtOpenFileDmDialog === 'function') window.xtOpenFileDmDialog({safe_pid});"
+                            "})();"
+                        )
                     threading.Thread(
                         target=lambda: (time.sleep(0.12), w.evaluate_js(js)),
                         daemon=True,

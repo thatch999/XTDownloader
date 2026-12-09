@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=5.4" />
+  <link rel="stylesheet" href="/static/styles.css?v=5.7" />
   <link rel="stylesheet" href="/static/pikachu-theme.css?v=5.1" />
   <link rel="stylesheet" href="/static/desktop-shell.css?v=5.1" />
 </head>
@@ -39,12 +39,15 @@
     </header>
 
     <!-- Main Navigation Tabs -->
-    <nav class="main-nav main-nav-6" role="tablist" aria-label="เมนูหลัก">
+    <nav class="main-nav main-nav-7" role="tablist" aria-label="เมนูหลัก">
       <button class="nav-tab active" type="button" role="tab" aria-selected="true" data-tab="downloader">
         ⬇ ดาวน์โหลดสื่อ
       </button>
       <button class="nav-tab" type="button" role="tab" aria-selected="false" data-tab="filedm">
         ⚡ ดาวน์โหลดไฟล์
+      </button>
+      <button class="nav-tab" type="button" role="tab" aria-selected="false" data-tab="torrent">
+        🧲 ดาวน์โหลดบิท
       </button>
       <button class="nav-tab" type="button" role="tab" aria-selected="false" data-tab="stems">
         🎵 ถอดเสียง AI
@@ -313,7 +316,86 @@
       </div>
 
       <!-- ================================================================ -->
-      <!-- TAB 3: AI Stem Separation (Demucs v4)                            -->
+      <!-- TAB 3: BitTorrent Client (libtorrent — ดาวน์โหลดบิท)             -->
+      <!-- ================================================================ -->
+      <div id="tab-torrent" class="tab-panel hidden">
+        <section class="card">
+          <div class="card-top-bar">
+            <div>
+              <h2 class="section-title">🧲 ดาวน์โหลดบิท (BitTorrent / Magnet)</h2>
+              <p class="section-desc">รองรับไฟล์ .torrent และ Magnet Link, เลือกโหลดเฉพาะไฟล์ย่อย, โหลดเรียงลำดับ (Sequential), และหยุดปล่อยอัตโนมัติเมื่อครบ 100%</p>
+            </div>
+            <label class="filedm-intercept-toggle" title="หยุดปล่อยไฟล์ (Stop Seeding) อัตโนมัติทันทีที่ดาวน์โหลดครบ 100%">
+              <input id="torrent-stop-seed-chk" type="checkbox" checked />
+              <span class="filedm-toggle-slider"></span>
+              <span class="filedm-toggle-text">🛑 หยุดปล่อยเมื่อครบ 100%</span>
+            </label>
+          </div>
+
+          <div class="input-row">
+            <div class="input-wrapper">
+              <input
+                id="torrent-magnet-input"
+                type="text"
+                placeholder="วางลิงก์ magnet:?xt=urn:btih:... หรือลิงก์ไฟล์ .torrent..."
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+            <button id="torrent-paste-btn" class="btn btn-secondary" type="button">วางลิงก์</button>
+            <button id="torrent-add-magnet-btn" class="btn btn-primary" type="button">🧲 เพิ่มบิท</button>
+          </div>
+
+          <div id="torrent-dropzone" class="dropzone torrent-dropzone-compact" tabindex="0" role="button" aria-label="เลือกหรือลากไฟล์ .torrent มาวางที่นี่">
+            <input id="torrent-file-input" type="file" accept=".torrent" hidden />
+            <div class="torrent-drop-inner">
+              <span>📂 ลากไฟล์ <strong>.torrent</strong> มาวางที่นี่ หรือคลิกเพื่อเลือกไฟล์จากเครื่อง</span>
+            </div>
+          </div>
+
+          <div class="filedm-toolbar-row">
+            <div class="filedm-dir-inline">
+              <span class="filedm-meta-lbl">โฟลเดอร์เซฟบิท:</span>
+              <code id="torrent-default-dir" class="idm-dir-path">กำลังโหลด...</code>
+              <button id="torrent-pick-dir-btn" class="btn btn-secondary btn-sm" type="button">📂 เปลี่ยน</button>
+            </div>
+            <div class="filedm-threads-inline">
+              <label for="torrent-dl-limit" class="filedm-meta-lbl">จำกัดความเร็ว ↓ (KB/s):</label>
+              <input id="torrent-dl-limit" class="torrent-limit-input" type="number" min="0" step="256" value="0" title="0 = ไม่จำกัดความเร็ว" />
+              <label for="torrent-ul-limit" class="filedm-meta-lbl">↑ (KB/s):</label>
+              <input id="torrent-ul-limit" class="torrent-limit-input" type="number" min="0" step="128" value="0" title="0 = ไม่จำกัดความเร็ว" />
+            </div>
+          </div>
+
+          <div id="torrent-alert" class="alert hidden" role="alert"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-top-bar">
+            <div class="idm-title-group">
+              <h3 class="card-heading">รายการดาวน์โหลดบิท</h3>
+              <span id="torrent-count-badge" class="count-pill">0 งาน</span>
+            </div>
+            <span id="torrent-engine-badge" class="filedm-badge-blue">libtorrent</span>
+          </div>
+
+          <div class="filedm-cat-bar" role="tablist" aria-label="กรองสถานะบิท">
+            <button class="torrent-filter-btn filedm-cat-btn active" type="button" data-status="all">ทั้งหมด</button>
+            <button class="torrent-filter-btn filedm-cat-btn" type="button" data-status="downloading">⬇ กำลังโหลด</button>
+            <button class="torrent-filter-btn filedm-cat-btn" type="button" data-status="seeding">⬆ กำลังปล่อย</button>
+            <button class="torrent-filter-btn filedm-cat-btn" type="button" data-status="paused">⏸ หยุดชั่วคราว</button>
+            <button class="torrent-filter-btn filedm-cat-btn" type="button" data-status="completed">✅ เสร็จสมบูรณ์</button>
+          </div>
+
+          <div id="torrent-empty" class="idm-empty-state">
+            <p>ยังไม่มีงานบิท — วางลิงก์ Magnet, ลากไฟล์ .torrent มาวาง หรือกดโหลดไฟล์ .torrent จากเบราว์เซอร์ได้เลย!</p>
+          </div>
+          <ul id="torrent-queue-list" class="idm-queue-list hidden"></ul>
+        </section>
+      </div>
+
+      <!-- ================================================================ -->
+      <!-- TAB 4: AI Stem Separation (Demucs v4)                            -->
       <!-- ================================================================ -->
       <div id="tab-stems" class="tab-panel hidden">
         <section class="card">
@@ -1360,8 +1442,91 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=5.6"></script>
+  <!-- ================================================================ -->
+  <!-- MODAL: Torrent Add / Selective File Picker Dialog                -->
+  <!-- ================================================================ -->
+  <div id="torrent-add-modal" class="xt-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="torrent-modal-title">
+    <div class="xt-modal-card torrent-modal-card">
+      <div class="xt-modal-header">
+        <div>
+          <h3 id="torrent-modal-title" class="xt-modal-title">🧲 เพิ่มงานดาวน์โหลดบิท</h3>
+          <p id="torrent-modal-sub" class="xt-modal-sub">เลือกโฟลเดอร์ปลายทางและไฟล์ที่ต้องการดาวน์โหลด</p>
+        </div>
+        <button id="torrent-modal-close" class="icon-btn" type="button" aria-label="ปิด">✕</button>
+      </div>
+
+      <div class="filedm-modal-body">
+        <div class="filedm-info-banner">
+          <div class="filedm-file-icon">🧲</div>
+          <div class="filedm-info-meta">
+            <div id="torrent-modal-name" style="font-weight:700;color:var(--text-primary);margin-bottom:4px;">Torrent</div>
+            <div class="filedm-meta-badges">
+              <span id="torrent-modal-size" class="filedm-badge-blue">0 B</span>
+              <span id="torrent-modal-fcount" class="filedm-badge-gray">0 ไฟล์</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label for="torrent-modal-savedir" class="control-label">บันทึกไว้ที่ (Save As)</label>
+          <div class="ext-path-copy-row">
+            <input id="torrent-modal-savedir" class="ext-path-input" type="text" readonly />
+            <button id="torrent-modal-pickdir" class="btn btn-secondary btn-sm" type="button">📂 เลือกโฟลเดอร์...</button>
+          </div>
+        </div>
+
+        <div class="torrent-opt-checks">
+          <label class="torrent-chk-row">
+            <input id="torrent-modal-seq" type="checkbox" />
+            <span>🎬 โหลดเรียงลำดับชิ้นส่วน (Sequential — เหมาะสำหรับดูหนังระหว่างโหลด)</span>
+          </label>
+          <label class="torrent-chk-row">
+            <input id="torrent-modal-stopseed" type="checkbox" checked />
+            <span>🛑 หยุดปล่อยไฟล์ (Stop Seeding) อัตโนมัติเมื่อโหลดครบ 100%</span>
+          </label>
+        </div>
+
+        <div id="torrent-modal-files-wrap" class="hidden">
+          <div class="torrent-files-head">
+            <span class="control-label" style="margin:0;">เลือกไฟล์ที่ต้องการโหลด</span>
+            <div style="display:flex;gap:8px;">
+              <button id="torrent-sel-all" class="text-btn" type="button">เลือกทั้งหมด</button>
+              <button id="torrent-sel-none" class="text-btn" type="button">ไม่เลือกทั้งหมด</button>
+            </div>
+          </div>
+          <div id="torrent-modal-files-list" class="torrent-files-list"></div>
+        </div>
+      </div>
+
+      <div class="xt-modal-footer">
+        <button id="torrent-modal-cancel" class="btn btn-secondary" type="button">✕ ยกเลิก</button>
+        <button id="torrent-modal-start" class="btn btn-primary" type="button">🧲 เริ่มดาวน์โหลดบิท</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================ -->
+  <!-- MODAL: Live Torrent Files Inspector                              -->
+  <!-- ================================================================ -->
+  <div id="torrent-files-modal" class="xt-modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="xt-modal-card torrent-modal-card">
+      <div class="xt-modal-header">
+        <div>
+          <h3 id="tf-modal-title" class="xt-modal-title">📋 รายชื่อไฟล์ภายในทอร์เรนต์</h3>
+          <p class="xt-modal-sub">ติ๊กเลือกหรือยกเลิกไฟล์ที่ต้องการโหลดได้ทันที</p>
+        </div>
+        <button id="tf-modal-close" class="icon-btn" type="button" aria-label="ปิด">✕</button>
+      </div>
+      <div id="tf-modal-list" class="torrent-files-list" style="margin:14px 0;max-height:360px;"></div>
+      <div class="xt-modal-footer">
+        <button id="tf-modal-done" class="btn btn-primary" type="button">ปิด</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=5.7"></script>
   <script src="/static/filedm.js?v=1.0"></script>
+  <script src="/static/torrent.js?v=1.0"></script>
   <script src="/static/editor.js?v=4.2"></script>
   <script src="/static/dubber.js?v=4.2"></script>
   <script src="/static/pikachu-theme.js?v=5.1"></script>

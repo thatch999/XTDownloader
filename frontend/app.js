@@ -7,6 +7,7 @@
   const tabPanels = {
     downloader: document.getElementById("tab-downloader"),
     filedm: document.getElementById("tab-filedm"),
+    torrent: document.getElementById("tab-torrent"),
     stems: document.getElementById("tab-stems"),
     converter: document.getElementById("tab-converter"),
     editor: document.getElementById("tab-editor"),
@@ -26,6 +27,9 @@
       });
       if (target === "filedm" && typeof window._xtPollFileDmNow === "function") {
         window._xtPollFileDmNow();
+      }
+      if (target === "torrent" && typeof window._xtPollTorrentNow === "function") {
+        window._xtPollTorrentNow();
       }
     });
   });
@@ -223,6 +227,9 @@
         }
         if (String(entry.tag || "").toUpperCase() === "FILE-DM" && typeof window._xtPollFileDmNow === "function") {
           window._xtPollFileDmNow();
+        }
+        if (String(entry.tag || "").toUpperCase() === "TORRENT" && typeof window._xtPollTorrentNow === "function") {
+          window._xtPollTorrentNow();
         }
       } catch {}
     };

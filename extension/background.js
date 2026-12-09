@@ -286,6 +286,11 @@ function registerContextMenus() {
         title: "⬇ ดาวน์โหลดด้วย XT Downloader (36 เธรด)",
         contexts: ["link", "image", "audio", "video"],
       });
+      chrome.contextMenus.create({
+        id: "xt-download-torrent",
+        title: "🧲 โหลดบิทด้วย XT Downloader (Torrent / Magnet)",
+        contexts: ["link"],
+      });
     });
   } catch {}
 }
@@ -700,19 +705,48 @@ async function sendInterceptToLocalServer({
   return resp.ok && Boolean(data && data.intercepted);
 }
 
-// Right-click menu: "⬇ ดาวน์โหลดด้วย XT Downloader (36 เธรด)"
+async function sendTorrentInterceptToLocalServer({ url, referer = "" }) {
+  const { header } = url.toLowerCase().startsWith("magnet:?")
+    ? { header: "" }
+    : await getCookiesForUrls([url, referer]);
+  const resp = await fetch(`${SERVER_BASE}/api/torrent/intercept`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      url,
+      referer,
+      user_agent: (typeof navigator !== "undefined" && navigator.userAgent) || "",
+      cookie_header: header,
+    }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  return resp.ok && Boolean(data && data.intercepted);
+}
+
+// Right-click menus: 36-Thread File Download + BitTorrent / Magnet
 if (chrome.contextMenus && chrome.contextMenus.onClicked) {
   chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-    if (info.menuItemId !== "xt-download-link-36") return;
     const targetUrl = info.linkUrl || info.srcUrl || "";
-    if (!targetUrl || !targetUrl.startsWith("http")) return;
-    try {
-      await sendInterceptToLocalServer({
-        url: targetUrl,
-        referer: info.pageUrl || tab?.url || "",
-        force: true,
-      });
-    } catch {}
+    if (!targetUrl) return;
+    if (info.menuItemId === "xt-download-torrent" || targetUrl.toLowerCase().startsWith("magnet:?")) {
+      try {
+        await sendTorrentInterceptToLocalServer({
+          url: targetUrl,
+          referer: info.pageUrl || tab?.url || "",
+        });
+      } catch {}
+      return;
+    }
+    if (info.menuItemId === "xt-download-link-36") {
+      if (!targetUrl.startsWith("http")) return;
+      try {
+        await sendInterceptToLocalServer({
+          url: targetUrl,
+          referer: info.pageUrl || tab?.url || "",
+          force: true,
+        });
+      } catch {}
+    }
   });
 }
 
@@ -753,6 +787,20 @@ if (chrome.downloads && chrome.downloads.onCreated) {
       if (downloadItem.filename) {
         const parts = String(downloadItem.filename).split(/[\\/]/);
         suggested = parts[parts.length - 1] || "";
+      }
+
+      // Route .torrent downloads directly to the BitTorrent client tab!
+      const isTorrentFile =
+        suggested.toLowerCase().endsWith(".torrent") ||
+        dlUrl.split("?")[0].toLowerCase().endsWith(".torrent") ||
+        String(downloadItem.mime || "").toLowerCase().includes("x-bittorrent");
+
+      if (isTorrentFile) {
+        await sendTorrentInterceptToLocalServer({
+          url: dlUrl,
+          referer: downloadItem.referrer || "",
+        });
+        return;
       }
 
       await sendInterceptToLocalServer({

@@ -178,6 +178,10 @@ body {
   grid-template-columns: repeat(6, 1fr);
 }
 
+.main-nav-7 {
+  grid-template-columns: repeat(7, 1fr);
+}
+
 .nav-tab {
   height: 44px;
   border: none;
@@ -2918,4 +2922,102 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+
+/* ========================================================================= */
+/* BitTorrent Client (ดาวน์โหลดบิท)                                           */
+/* ========================================================================= */
+.torrent-dropzone-compact {
+  margin-top: 12px;
+  padding: 14px 18px;
+  min-height: 0;
+  border-style: dashed;
+}
+.torrent-drop-inner {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+.torrent-limit-input {
+  width: 82px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.84rem;
+}
+.torrent-modal-card {
+  max-width: 640px;
+}
+.torrent-opt-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+}
+.torrent-chk-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.torrent-chk-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: #2563eb;
+}
+.torrent-files-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.torrent-files-list {
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: rgba(10, 14, 24, 0.7);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.torrent-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  color: var(--text-primary);
+}
+.torrent-file-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.torrent-file-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.torrent-file-path {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.torrent-file-right {
+  color: var(--text-secondary);
+  white-space: nowrap;
+  font-size: 0.78rem;
 }
