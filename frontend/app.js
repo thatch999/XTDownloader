@@ -969,7 +969,7 @@
       title.title = t.url || t.title || "";
 
       const right = document.createElement("div");
-      right.className = "transport-group";
+      right.className = "filedm-action-btns";
 
       const pctVal = Math.min(100, Math.max(0, Number(t.progress || 0)));
       const pctBadge = document.createElement("span");
@@ -977,6 +977,8 @@
       pctBadge.textContent =
         t.status === "completed"
           ? "100% ✓"
+          : t.status === "paused"
+          ? `⏸ ${pctVal.toFixed(1)}%`
           : t.status === "error"
           ? "ผิดพลาด"
           : t.status === "cancelled"
@@ -984,21 +986,61 @@
           : `${pctVal.toFixed(1)}%`;
       right.appendChild(pctBadge);
 
+      if (t.status === "queued" || t.status === "downloading") {
+        const pauseBtn = document.createElement("button");
+        pauseBtn.type = "button";
+        pauseBtn.className = "filedm-mini-btn warn";
+        pauseBtn.textContent = "⏸ หยุด";
+        pauseBtn.addEventListener("click", () => {
+          fetch(`/api/ext/pause/${t.task_id}`, { method: "POST" }).then(pollIdmQueue);
+        });
+        right.appendChild(pauseBtn);
+      } else if (t.status === "paused" || t.status === "error") {
+        const resumeBtn = document.createElement("button");
+        resumeBtn.type = "button";
+        resumeBtn.className = "filedm-mini-btn ok";
+        resumeBtn.textContent = "▶ โหลดต่อ";
+        resumeBtn.addEventListener("click", () => {
+          fetch(`/api/ext/resume/${t.task_id}`, { method: "POST" }).then(pollIdmQueue);
+        });
+        right.appendChild(resumeBtn);
+      } else if (t.status === "completed") {
+        const openBtn = document.createElement("button");
+        openBtn.type = "button";
+        openBtn.className = "filedm-mini-btn ok";
+        openBtn.textContent = "📂 เปิดโฟลเดอร์";
+        openBtn.addEventListener("click", () => {
+          fetch(`/api/ext/open-file/${t.task_id}`, { method: "POST" }).catch(() => {});
+        });
+        right.appendChild(openBtn);
+      }
+
+      if (!isActive) {
+        const restartBtn = document.createElement("button");
+        restartBtn.type = "button";
+        restartBtn.className = "filedm-mini-btn";
+        restartBtn.title = "ล้างไฟล์ค้างแล้วเริ่มดาวน์โหลดใหม่ตั้งแต่ 0%";
+        restartBtn.textContent = "🔄 โหลดใหม่";
+        restartBtn.addEventListener("click", () => {
+          fetch(`/api/ext/restart/${t.task_id}`, { method: "POST" }).then(pollIdmQueue);
+        });
+        right.appendChild(restartBtn);
+      }
+
       const toggleBtn = document.createElement("button");
       toggleBtn.type = "button";
       toggleBtn.className = "idm-detail-toggle";
-      toggleBtn.textContent = isExpanded ? "ซ่อนรายละเอียด ▴" : "รายละเอียดเธรด ▾";
+      toggleBtn.textContent = isExpanded ? "ซ่อน ▴" : "รายละเอียดเธรด ▾";
       toggleBtn.addEventListener("click", () => {
         idmDetailsOpenMap.set(t.task_id, !isExpanded);
         renderIdmQueue(data);
       });
       right.appendChild(toggleBtn);
 
-      if (isActive) {
+      if (isActive || t.status === "paused") {
         const cancelBtn = document.createElement("button");
         cancelBtn.type = "button";
-        cancelBtn.className = "text-btn";
-        cancelBtn.style.color = "#f87171";
+        cancelBtn.className = "filedm-mini-btn danger";
         cancelBtn.textContent = "ยกเลิก";
         cancelBtn.addEventListener("click", () => {
           fetch(`/api/ext/cancel/${t.task_id}`, { method: "POST" }).then(pollIdmQueue);

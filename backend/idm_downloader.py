@@ -128,7 +128,12 @@ def is_junk_title(name: str) -> bool:
     if not s:
         return True
     low = s.lower()
-    if low in ("index", "master", "playlist", "video", "media", "stream", "manifest", "chunklist", "watch", "embed"):
+    if low in ("index", "master", "playlist", "video", "media", "stream", "manifest", "chunklist", "watch", "embed", "hls", "mp4"):
+        return True
+    # HLS technical filenames like index-f3-v1-a1, master_720p, chunklist_b2500000, playlist-v1, seg_001
+    if re.match(r"^(?:index|master|playlist|chunklist|manifest|stream|hls|media|video|seg)[-_.\s]*[a-z0-9_-]*$", low) and " " not in low:
+        return True
+    if re.search(r"\bf\d+-v\d+(?:-a\d+)?\b", low) or re.fullmatch(r"(?:v\d+-a\d+|f\d+|[a-z]?\d{3,4}p?)", low):
         return True
     # Long hex/alphanumeric hash (e.g. 84430e6b22fc4b0b51b419e3168)
     if re.fullmatch(r"[0-9a-f_-]{14,}", low):
@@ -479,6 +484,8 @@ class IdmDownloadManager:
     def __init__(self) -> None:
         self._tasks: Dict[str, Dict[str, Any]] = {}
         self._cancels: Dict[str, threading.Event] = {}
+        self._pauses: Dict[str, threading.Event] = {}
+        self._specs: Dict[str, Dict[str, Any]] = {}
         self._lock = threading.Lock()
 
     def _update(self, task_id: str, **kwargs: Any) -> None:
@@ -497,14 +504,98 @@ class IdmDownloadManager:
         items.sort(key=lambda x: x.get("created_at", 0.0), reverse=True)
         return items
 
+    def _cleanup_work_dir(self, task_id: str) -> None:
+        work_dir = TEMP_DIR / f"idm_{task_id}"
+        gc.collect()
+        for _ in range(4):
+            if not work_dir.exists():
+                break
+            shutil.rmtree(work_dir, ignore_errors=True)
+            if work_dir.exists():
+                time.sleep(0.25)
+                gc.collect()
+
+    def pause_task(self, task_id: str) -> bool:
+        with self._lock:
+            pev = self._pauses.get(task_id)
+            if pev:
+                pev.set()
+            if task_id in self._tasks and self._tasks[task_id]["status"] in ("queued", "downloading"):
+                self._tasks[task_id]["status"] = "paused"
+                self._tasks[task_id]["speed"] = ""
+                self._tasks[task_id]["eta"] = ""
+                self._tasks[task_id]["message"] = "หยุดชั่วคราว (กด 'โหลดต่อ' เพื่อดาวน์โหลดต่อจากจุดเดิม)"
+                emit_log("XT-EXT", f"หยุดชั่วคราว [{task_id}] (เก็บไฟล์ค้างไว้พร้อมโหลดต่อ)", level="warn")
+                return True
+        return False
+
+    def resume_task(self, task_id: str) -> bool:
+        with self._lock:
+            task = self._tasks.get(task_id)
+            spec = self._specs.get(task_id)
+            if not task or not spec or task["status"] not in ("paused", "error", "cancelled"):
+                return False
+            cancel_ev = threading.Event()
+            pause_ev = threading.Event()
+            self._cancels[task_id] = cancel_ev
+            self._pauses[task_id] = pause_ev
+            threads = max(1, min(get_media_threads(), 36))
+            spec["threads"] = threads
+            task["status"] = "queued"
+            task["error"] = None
+            task["speed"] = ""
+            task["eta"] = ""
+            task["message"] = f"กำลังเชื่อมต่อเพื่อโหลดต่อจากจุดเดิม ({threads} เธรด)..."
+
+        emit_log("XT-EXT", f"เริ่มโหลดต่อจากจุดเดิม [{task_id}]: {spec['title'][:50]}", level="info")
+        self._spawn_worker(task_id, cancel_ev, pause_ev, spec)
+        return True
+
+    def restart_task(self, task_id: str) -> bool:
+        with self._lock:
+            task = self._tasks.get(task_id)
+            spec = self._specs.get(task_id)
+            if not task or not spec:
+                return False
+            old_c = self._cancels.get(task_id)
+            if old_c:
+                old_c.set()
+            threads = max(1, min(get_media_threads(), 36))
+            spec["threads"] = threads
+            cancel_ev = threading.Event()
+            pause_ev = threading.Event()
+            self._cancels[task_id] = cancel_ev
+            self._pauses[task_id] = pause_ev
+            task.update(
+                status="queued",
+                progress=0.0,
+                speed="",
+                eta="",
+                downloaded_str="0 B",
+                error=None,
+                output_path=None,
+                filename=None,
+                connections=threads,
+                segments=make_initial_segments(threads),
+                message=f"กำลังเริ่มดาวน์โหลดใหม่ตั้งแต่ 0% ({threads} เธรด)...",
+            )
+
+        self._cleanup_work_dir(task_id)
+        emit_log("XT-EXT", f"เริ่มดาวน์โหลดใหม่ตั้งแต่ต้น [{task_id}]: {spec['title'][:50]}", level="info")
+        self._spawn_worker(task_id, cancel_ev, pause_ev, spec)
+        return True
+
     def cancel_task(self, task_id: str) -> bool:
         with self._lock:
             ev = self._cancels.get(task_id)
             if ev:
                 ev.set()
-            if task_id in self._tasks and self._tasks[task_id]["status"] in ("queued", "downloading", "processing"):
+            if task_id in self._tasks and self._tasks[task_id]["status"] in ("queued", "downloading", "processing", "paused"):
                 self._tasks[task_id]["status"] = "cancelled"
+                self._tasks[task_id]["speed"] = ""
+                self._tasks[task_id]["eta"] = ""
                 self._tasks[task_id]["message"] = "ยกเลิกการดาวน์โหลดแล้ว"
+                threading.Thread(target=self._cleanup_work_dir, args=(task_id,), daemon=True).start()
                 return True
         return False
 
@@ -515,8 +606,40 @@ class IdmDownloadManager:
                 if self._tasks[tid]["status"] in ("completed", "error", "cancelled"):
                     self._tasks.pop(tid, None)
                     self._cancels.pop(tid, None)
+                    self._pauses.pop(tid, None)
+                    self._specs.pop(tid, None)
+                    threading.Thread(target=self._cleanup_work_dir, args=(tid,), daemon=True).start()
                     removed += 1
         return removed
+
+    def _spawn_worker(
+        self,
+        task_id: str,
+        cancel_ev: threading.Event,
+        pause_ev: threading.Event,
+        spec: Dict[str, Any],
+    ) -> None:
+        worker = threading.Thread(
+            target=self._run_task,
+            args=(
+                task_id,
+                cancel_ev,
+                pause_ev,
+                spec["url"],
+                spec["title"],
+                spec["mode"],
+                spec["quality"],
+                spec["kind"],
+                spec["referer"],
+                spec["origin"],
+                spec["user_agent"],
+                spec["cookie_header"],
+                spec["cookies"],
+                spec["threads"],
+            ),
+            daemon=True,
+        )
+        worker.start()
 
     def enqueue(
         self,
@@ -546,8 +669,24 @@ class IdmDownloadManager:
 
         task_id = uuid.uuid4().hex[:12]
         cancel_ev = threading.Event()
+        pause_ev = threading.Event()
+        spec = {
+            "url": url,
+            "title": clean_title,
+            "mode": mode,
+            "quality": quality or "best",
+            "kind": resolved_kind,
+            "referer": referer,
+            "origin": origin,
+            "user_agent": user_agent or DEFAULT_UA,
+            "cookie_header": cookie_header,
+            "cookies": cookies or [],
+            "threads": threads,
+        }
         with self._lock:
             self._cancels[task_id] = cancel_ev
+            self._pauses[task_id] = pause_ev
+            self._specs[task_id] = spec
             self._tasks[task_id] = {
                 "task_id": task_id,
                 "url": url,
@@ -573,33 +712,14 @@ class IdmDownloadManager:
             }
 
         emit_log("XT-EXT", f"รับงานใหม่ [{resolved_kind.upper()} / {mode.upper()}]: {clean_title[:60]}")
-
-        worker = threading.Thread(
-            target=self._run_task,
-            args=(
-                task_id,
-                cancel_ev,
-                url,
-                clean_title,
-                mode,
-                quality or "best",
-                resolved_kind,
-                referer,
-                origin,
-                user_agent or DEFAULT_UA,
-                cookie_header,
-                cookies or [],
-                threads,
-            ),
-            daemon=True,
-        )
-        worker.start()
+        self._spawn_worker(task_id, cancel_ev, pause_ev, spec)
         return task_id
 
     def _run_task(
         self,
         task_id: str,
         cancel_ev: threading.Event,
+        pause_ev: threading.Event,
         url: str,
         title: str,
         mode: str,
@@ -614,6 +734,7 @@ class IdmDownloadManager:
     ) -> None:
         work_dir = TEMP_DIR / f"idm_{task_id}"
         work_dir.mkdir(parents=True, exist_ok=True)
+        keep_work_dir = False
         try:
             headers: Dict[str, str] = {"User-Agent": user_agent or DEFAULT_UA}
             if referer:
@@ -635,15 +756,15 @@ class IdmDownloadManager:
 
             if kind == "direct":
                 self._download_direct_multithread(
-                    task_id, cancel_ev, work_dir, url, title, mode, headers, threads
+                    task_id, cancel_ev, pause_ev, work_dir, url, title, mode, headers, threads
                 )
             else:
                 try:
                     self._download_ytdlp(
-                        task_id, cancel_ev, work_dir, url, title, mode, quality, headers, cookie_file, threads
+                        task_id, cancel_ev, pause_ev, work_dir, url, title, mode, quality, headers, cookie_file, threads
                     )
                 except Exception as ydl_err:
-                    if cancel_ev.is_set() or kind != "hls":
+                    if cancel_ev.is_set() or pause_ev.is_set() or kind != "hls":
                         raise
                     emit_log(
                         "XT-EXT",
@@ -654,26 +775,29 @@ class IdmDownloadManager:
                         task_id, cancel_ev, work_dir, url, title, mode, headers
                     )
         except (Exception, yt_dlp.utils.DownloadCancelled) as exc:
-            if cancel_ev.is_set() or isinstance(exc, yt_dlp.utils.DownloadCancelled):
-                self._update(task_id, status="cancelled", message="ยกเลิกการดาวน์โหลดแล้ว")
+            if pause_ev.is_set() and not cancel_ev.is_set():
+                keep_work_dir = True
+                self._update(
+                    task_id,
+                    status="paused",
+                    speed="",
+                    eta="",
+                    message="หยุดชั่วคราว (กด 'โหลดต่อ' เพื่อดาวน์โหลดต่อจากจุดเดิม)",
+                )
+            elif cancel_ev.is_set() or isinstance(exc, yt_dlp.utils.DownloadCancelled):
+                self._update(task_id, status="cancelled", speed="", eta="", message="ยกเลิกการดาวน์โหลดแล้ว")
                 emit_log("XT-EXT", f"ยกเลิกงาน [{task_id}]", level="warn")
             else:
+                keep_work_dir = True
                 msg = str(exc)
                 if isinstance(exc, yt_dlp.utils.DownloadError):
                     lines = [ln.strip() for ln in msg.splitlines() if ln.strip()]
                     msg = lines[-1] if lines else msg
-                self._update(task_id, status="error", message="ดาวน์โหลดไม่สำเร็จ", error=msg)
+                self._update(task_id, status="error", speed="", eta="", message="ดาวน์โหลดขัดข้อง (กด 'โหลดต่อ' หรือ 'โหลดใหม่' ได้)", error=msg)
                 emit_log("XT-EXT", f"ดาวน์โหลดไม่สำเร็จ [{title[:40]}]: {msg}", level="error")
         finally:
-            # Release any lingering Windows file handles from yt-dlp worker threads & retry deletion
-            gc.collect()
-            for _ in range(4):
-                if not work_dir.exists():
-                    break
-                shutil.rmtree(work_dir, ignore_errors=True)
-                if work_dir.exists():
-                    time.sleep(0.35)
-                    gc.collect()
+            if not keep_work_dir:
+                self._cleanup_work_dir(task_id)
 
     # -----------------------------------------------------------------------
     # Strategy 1: IDM-style 8-Thread HTTP Range Multi-Connection Downloader
@@ -682,6 +806,7 @@ class IdmDownloadManager:
         self,
         task_id: str,
         cancel_ev: threading.Event,
+        pause_ev: threading.Event,
         work_dir: Path,
         url: str,
         title: str,
@@ -806,17 +931,46 @@ class IdmDownloadManager:
             def fetch_part(part_idx: int, start_b: int, end_b: int) -> Path:
                 part_path = work_dir / f"part_{part_idx:02d}.bin"
                 part_len = max(1, end_b - start_b + 1)
-                part_headers = {**headers, "Range": f"bytes={start_b}-{end_b}"}
-                with requests.get(url, headers=part_headers, stream=True, timeout=30) as resp:
-                    resp.raise_for_status()
-                    with open(part_path, "wb") as pf:
-                        for block in resp.iter_content(chunk_size=131072):
-                            if cancel_ev.is_set():
-                                raise RuntimeError("Cancelled")
-                            if block:
-                                pf.write(block)
-                                report_progress(len(block), part_idx, part_len, "Receiving data...")
-                report_progress(0, part_idx, part_len, "Completed ✓")
+                existing = part_path.stat().st_size if part_path.exists() else 0
+                if existing > part_len:
+                    part_path.unlink(missing_ok=True)
+                    existing = 0
+                if existing > 0:
+                    report_progress(existing, part_idx, part_len, "Resuming...")
+                if existing >= part_len:
+                    report_progress(0, part_idx, part_len, "Completed ✓")
+                    return part_path
+
+                for attempt in range(5):
+                    if cancel_ev.is_set():
+                        raise RuntimeError("Cancelled")
+                    if pause_ev.is_set():
+                        raise RuntimeError("Paused")
+                    cur_existing = part_path.stat().st_size if part_path.exists() else 0
+                    if cur_existing >= part_len:
+                        report_progress(0, part_idx, part_len, "Completed ✓")
+                        return part_path
+                    req_start = start_b + cur_existing
+                    part_headers = {**headers, "Range": f"bytes={req_start}-{end_b}"}
+                    try:
+                        with sess.get(url, headers=part_headers, stream=True, timeout=30) as resp:
+                            resp.raise_for_status()
+                            mode_open = "ab" if cur_existing > 0 and resp.status_code == 206 else "wb"
+                            with open(part_path, mode_open) as pf:
+                                for block in resp.iter_content(chunk_size=131072):
+                                    if cancel_ev.is_set():
+                                        raise RuntimeError("Cancelled")
+                                    if pause_ev.is_set():
+                                        raise RuntimeError("Paused")
+                                    if block:
+                                        pf.write(block)
+                                        report_progress(len(block), part_idx, part_len, "Receiving data...")
+                        report_progress(0, part_idx, part_len, "Completed ✓")
+                        return part_path
+                    except Exception:
+                        if cancel_ev.is_set() or pause_ev.is_set() or attempt == 4:
+                            raise
+                        time.sleep(0.5 * (attempt + 1))
                 return part_path
 
             with concurrent.futures.ThreadPoolExecutor(max_workers=actual_conns) as ex:
@@ -825,6 +979,8 @@ class IdmDownloadManager:
 
             if cancel_ev.is_set():
                 raise RuntimeError("Cancelled")
+            if pause_ev.is_set():
+                raise RuntimeError("Paused")
 
             for s in segments:
                 s["fill_pct"] = 100.0
@@ -903,6 +1059,7 @@ class IdmDownloadManager:
         self,
         task_id: str,
         cancel_ev: threading.Event,
+        pause_ev: threading.Event,
         work_dir: Path,
         url: str,
         title: str,
@@ -929,8 +1086,8 @@ class IdmDownloadManager:
         )
 
         def progress_hook(d: Dict[str, Any]) -> None:
-            if cancel_ev.is_set():
-                raise yt_dlp.utils.DownloadCancelled("Cancelled by user")
+            if cancel_ev.is_set() or pause_ev.is_set():
+                raise yt_dlp.utils.DownloadCancelled("Paused or cancelled by user")
             st = d.get("status")
             if st == "downloading":
                 total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
@@ -1029,8 +1186,9 @@ class IdmDownloadManager:
             "quiet": True,
             "no_warnings": True,
             "concurrent_fragment_downloads": num_lanes,
-            "retries": 5,
-            "fragment_retries": 5,
+            "continuedl": True,
+            "retries": 10,
+            "fragment_retries": 10,
             "hls_prefer_native": True,
             "nocheckcertificate": True,
             "progress_hooks": [progress_hook],
@@ -1109,8 +1267,10 @@ class IdmDownloadManager:
             src_out = sanitize_and_remux_to_mp4(src_out, work_dir)
 
         ydl_title = info.get("title") if isinstance(info, dict) else ""
-        # Prefer real movie page title over random hex hash / "index" / "master" from HLS URLs
-        if title and not is_junk_title(title) and (not ydl_title or is_junk_title(ydl_title)):
+        # For HLS/direct streams, ALWAYS prefer the real webpage title over HLS manifest filenames (e.g. index-f3-v1-a1)
+        if not is_page and title and not is_junk_title(title):
+            real_title = title
+        elif title and not is_junk_title(title) and (not ydl_title or is_junk_title(ydl_title)):
             real_title = title
         elif ydl_title and not is_junk_title(ydl_title):
             real_title = ydl_title

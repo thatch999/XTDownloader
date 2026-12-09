@@ -408,6 +408,18 @@
         right.appendChild(openBtn);
       }
 
+      if (!isActive) {
+        const restartBtn = document.createElement("button");
+        restartBtn.type = "button";
+        restartBtn.className = "filedm-mini-btn";
+        restartBtn.title = "ล้างไฟล์ค้างแล้วเริ่มดาวน์โหลดใหม่ตั้งแต่ 0%";
+        restartBtn.textContent = "🔄 โหลดใหม่";
+        restartBtn.addEventListener("click", () => {
+          fetch(`/api/filedm/restart/${t.task_id}`, { method: "POST" }).then(pollQueue);
+        });
+        right.appendChild(restartBtn);
+      }
+
       const toggleBtn = document.createElement("button");
       toggleBtn.type = "button";
       toggleBtn.className = "idm-detail-toggle";

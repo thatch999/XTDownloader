@@ -546,6 +546,40 @@ class UniversalFileDownloadManager:
         self._launch_worker(task_id)
         return True
 
+    def restart_task(self, task_id: str) -> bool:
+        with self._lock:
+            ctrl = self._controls.get(task_id)
+            if ctrl:
+                ctrl["cancel"].set()
+            task = self._tasks.get(task_id)
+            if not task:
+                return False
+            part_path = task.get("part_path")
+            req_threads = int(task.get("requested_threads") or MAX_THREADS)
+            total_bytes = int(task.get("total_bytes") or 0)
+            task.update(
+                status="queued",
+                progress=0.0,
+                downloaded_bytes=0,
+                downloaded_str="0 B",
+                speed="",
+                eta="",
+                error=None,
+                output_path=None,
+                connections=req_threads,
+                segments=_make_segments(total_bytes, req_threads) if total_bytes > 0 else [],
+                message=f"กำลังเริ่มดาวน์โหลดใหม่ตั้งแต่ 0% ({req_threads} เธรด)...",
+            )
+        if part_path:
+            try:
+                Path(part_path).unlink(missing_ok=True)
+            except OSError:
+                pass
+        self._save_state()
+        emit_log("FILE-DM", f"เริ่มดาวน์โหลดใหม่ตั้งแต่ต้น: {task.get('filename', task_id)}", level="info")
+        self._launch_worker(task_id)
+        return True
+
     def cancel_task(self, task_id: str) -> bool:
         with self._lock:
             ctrl = self._controls.get(task_id)

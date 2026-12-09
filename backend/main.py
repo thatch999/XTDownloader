@@ -105,7 +105,7 @@ def get_temp_downloads_size() -> int:
     return total
 
 
-app = FastAPI(title="XT Downloader", version="4.9.0")
+app = FastAPI(title="XT Downloader", version="4.9.1")
 
 
 @app.middleware("http")
@@ -123,7 +123,7 @@ if _startup_cleanup["freed_bytes"] > 0:
         f"ล้างไฟล์ชั่วคราวเก่าจากรอบก่อนอัตโนมัติ: {_startup_cleanup['freed_bytes'] / (1024**2):.1f} MB",
         level="ok",
     )
-emit_log("SERVER", "XT Downloader v4.9.0 พร้อมใช้งานที่ http://localhost:8000", level="ok")
+emit_log("SERVER", "XT Downloader v4.9.1 พร้อมใช้งานที่ http://localhost:8000", level="ok")
 
 app.add_middleware(
     CORSMiddleware,
@@ -483,10 +483,40 @@ def api_ext_queue():
     }
 
 
+@app.post("/api/ext/pause/{task_id}")
+def api_ext_pause(task_id: str):
+    return {"ok": idm_manager.pause_task(task_id)}
+
+
+@app.post("/api/ext/resume/{task_id}")
+def api_ext_resume(task_id: str):
+    return {"ok": idm_manager.resume_task(task_id)}
+
+
+@app.post("/api/ext/restart/{task_id}")
+def api_ext_restart(task_id: str):
+    return {"ok": idm_manager.restart_task(task_id)}
+
+
 @app.post("/api/ext/cancel/{task_id}")
 def api_ext_cancel(task_id: str):
     ok = idm_manager.cancel_task(task_id)
     return {"ok": ok}
+
+
+@app.post("/api/ext/open-file/{task_id}")
+def api_ext_open_file(task_id: str):
+    task = idm_manager.get_task(task_id)
+    if not task or not task.get("output_path"):
+        raise HTTPException(status_code=404, detail="ไม่พบไฟล์ที่ดาวน์โหลดเสร็จแล้ว")
+    fp = Path(task["output_path"])
+    if not fp.exists():
+        raise HTTPException(status_code=404, detail="ไฟล์ถูกย้ายหรือลบไปแล้ว")
+    try:
+        subprocess.Popen(["explorer", "/select,", str(fp)])
+        return {"ok": True}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"ไม่สามารถเปิดโฟลเดอร์ได้: {exc}")
 
 
 @app.post("/api/ext/clear")
@@ -1595,6 +1625,11 @@ def api_filedm_resume(task_id: str):
     return {"ok": file_download_manager.resume_task(task_id)}
 
 
+@app.post("/api/filedm/restart/{task_id}")
+def api_filedm_restart(task_id: str):
+    return {"ok": file_download_manager.restart_task(task_id)}
+
+
 @app.post("/api/filedm/cancel/{task_id}")
 def api_filedm_cancel(task_id: str):
     return {"ok": file_download_manager.cancel_task(task_id)}
@@ -2022,7 +2057,7 @@ def api_desktop_show(payload: DesktopShowRequest | None = None):
 
 @app.get("/api/health")
 def api_health():
-    return {"status": "ok", "app": "XT Downloader", "version": "4.9.0"}
+    return {"status": "ok", "app": "XT Downloader", "version": "4.9.1"}
 
 
 # Serve static frontend assets and bundled fonts
