@@ -564,7 +564,7 @@ def main() -> None:
                     tr.stop()
                 except Exception:
                     pass
-            return
+            os._exit(0)
         except Exception:
             if not minimized:
                 webbrowser.open(APP_URL)
