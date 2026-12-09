@@ -1,5 +1,6 @@
 import concurrent.futures
 import gc
+import json
 import os
 import re
 import shutil
@@ -27,7 +28,10 @@ from backend.downloader import (
     sanitize_filename,
 )
 from backend.live_log import emit_log
+from backend.paths import DATA_DIR
 from backend.project_store import load_settings
+
+MEDIA_QUEUE_STATE_FILE = DATA_DIR / "saved_projects" / "media_queue_state.json"
 
 DEFAULT_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -486,7 +490,52 @@ class IdmDownloadManager:
         self._cancels: Dict[str, threading.Event] = {}
         self._pauses: Dict[str, threading.Event] = {}
         self._specs: Dict[str, Dict[str, Any]] = {}
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self._load_state()
+
+    def _load_state(self) -> None:
+        if not MEDIA_QUEUE_STATE_FILE.exists():
+            return
+        try:
+            data = json.loads(MEDIA_QUEUE_STATE_FILE.read_text(encoding="utf-8"))
+            for t in data.get("tasks") or []:
+                tid = t.get("task_id")
+                if not tid:
+                    continue
+                if t.get("status") in ("queued", "downloading", "processing"):
+                    t["status"] = "paused"
+                    t["speed"] = ""
+                    t["eta"] = ""
+                    t["message"] = "หยุดชั่วคราว (กด 'โหลดต่อ' หรือ 'โหลดใหม่' ได้ทันที)"
+                self._tasks[tid] = t
+            for tid, sp in (data.get("specs") or {}).items():
+                if tid in self._tasks and isinstance(sp, dict):
+                    sp.setdefault("cookies", [])
+                    sp.setdefault("cookie_header", "")
+                    self._specs[tid] = sp
+        except Exception:
+            pass
+
+    def _save_state(self) -> None:
+        try:
+            MEDIA_QUEUE_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with self._lock:
+                ordered = sorted(self._tasks.values(), key=lambda x: x.get("created_at", 0.0), reverse=True)[:80]
+                keep_ids = {t["task_id"] for t in ordered if t.get("task_id")}
+                safe_specs: Dict[str, Dict[str, Any]] = {}
+                for tid in keep_ids:
+                    sp = self._specs.get(tid)
+                    if sp:
+                        # Persist URL/headers/title/mode/quality without dumping raw session cookies to disk
+                        safe_specs[tid] = {
+                            k: v for k, v in sp.items() if k not in ("cookies", "cookie_header")
+                        }
+                payload = {"tasks": ordered, "specs": safe_specs}
+            tmp = MEDIA_QUEUE_STATE_FILE.with_suffix(".tmp")
+            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp.replace(MEDIA_QUEUE_STATE_FILE)
+        except Exception:
+            pass
 
     def _update(self, task_id: str, **kwargs: Any) -> None:
         with self._lock:
@@ -526,6 +575,7 @@ class IdmDownloadManager:
                 self._tasks[task_id]["eta"] = ""
                 self._tasks[task_id]["message"] = "หยุดชั่วคราว (กด 'โหลดต่อ' เพื่อดาวน์โหลดต่อจากจุดเดิม)"
                 emit_log("XT-EXT", f"หยุดชั่วคราว [{task_id}] (เก็บไฟล์ค้างไว้พร้อมโหลดต่อ)", level="warn")
+                self._save_state()
                 return True
         return False
 
@@ -596,6 +646,7 @@ class IdmDownloadManager:
                 self._tasks[task_id]["eta"] = ""
                 self._tasks[task_id]["message"] = "ยกเลิกการดาวน์โหลดแล้ว"
                 threading.Thread(target=self._cleanup_work_dir, args=(task_id,), daemon=True).start()
+                self._save_state()
                 return True
         return False
 
@@ -610,6 +661,8 @@ class IdmDownloadManager:
                     self._specs.pop(tid, None)
                     threading.Thread(target=self._cleanup_work_dir, args=(tid,), daemon=True).start()
                     removed += 1
+        if removed:
+            self._save_state()
         return removed
 
     def _spawn_worker(
@@ -712,6 +765,7 @@ class IdmDownloadManager:
             }
 
         emit_log("XT-EXT", f"รับงานใหม่ [{resolved_kind.upper()} / {mode.upper()}]: {clean_title[:60]}")
+        self._save_state()
         self._spawn_worker(task_id, cancel_ev, pause_ev, spec)
         return task_id
 
@@ -796,6 +850,7 @@ class IdmDownloadManager:
                 self._update(task_id, status="error", speed="", eta="", message="ดาวน์โหลดขัดข้อง (กด 'โหลดต่อ' หรือ 'โหลดใหม่' ได้)", error=msg)
                 emit_log("XT-EXT", f"ดาวน์โหลดไม่สำเร็จ [{title[:40]}]: {msg}", level="error")
         finally:
+            self._save_state()
             if not keep_work_dir:
                 self._cleanup_work_dir(task_id)
 
