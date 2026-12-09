@@ -381,12 +381,34 @@ def api_ext_download_xpi():
 @app.post("/api/ext/save-package")
 def api_ext_save_package(fmt: str = Query("zip"), open_folder: int = Query(1)):
     """Save Extension .zip or .xpi directly into the download folder (reliable in Desktop WebView2)."""
-    data, filename = _build_ext_package_bytes(fmt)
+    data, base_filename = _build_ext_package_bytes(fmt)
+    ver = ""
+    try:
+        m = json.loads((EXTENSION_DIR / "manifest.json").read_text(encoding="utf-8"))
+        ver = str(m.get("version") or "").strip()
+    except Exception:
+        pass
+    ext = Path(base_filename).suffix
+    stem = Path(base_filename).stem
+    versioned_name = f"{stem}_v{ver}{ext}" if ver else base_filename
+
     dest_dir = get_download_dir()
     dest_dir.mkdir(parents=True, exist_ok=True)
-    out_path = dest_dir / filename
-    out_path.write_bytes(data)
-    emit_log("XT-EXT", f"บันทึกไฟล์ {filename} ({len(data) / 1024:.1f} KB) ลงที่ {out_path}", level="ok")
+    out_path = dest_dir / versioned_name
+    try:
+        out_path.write_bytes(data)
+    except PermissionError:
+        # Firefox holds a file lock on currently-loaded .xpi files -> write to a fresh unique filename
+        idx = 1
+        while True:
+            cand = dest_dir / f"{stem}_v{ver} ({idx}){ext}" if ver else dest_dir / f"{stem} ({idx}){ext}"
+            if not cand.exists():
+                out_path = cand
+                out_path.write_bytes(data)
+                break
+            idx += 1
+
+    emit_log("XT-EXT", f"บันทึกไฟล์ {out_path.name} ({len(data) / 1024:.1f} KB) ลงที่ {out_path}", level="ok")
     if open_folder:
         try:
             subprocess.Popen(["explorer", "/select,", str(out_path)])
@@ -394,7 +416,7 @@ def api_ext_save_package(fmt: str = Query("zip"), open_folder: int = Query(1)):
             pass
     return {
         "ok": True,
-        "filename": filename,
+        "filename": out_path.name,
         "path": str(out_path),
         "size_kb": round(len(data) / 1024, 1),
     }
