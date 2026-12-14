@@ -1,4 +1,4 @@
-# XT Downloader v4.10.0
+# XT Downloader v4.11.0
 
 ![Latest Release](https://img.shields.io/github/v/release/thatch999/XTDownloader?style=flat-square&color=2563eb&label=Latest%20Release)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6?style=flat-square)
@@ -11,7 +11,7 @@
 - **ดาวน์โหลดสื่อหลายแพลตฟอร์ม:** YouTube / Shorts, X (Twitter), Facebook & Reels, Instagram Reels, TikTok (ไร้ลายน้ำ) รองรับ MP4 ทุกความละเอียดและ MP3 สูงสุด 320 kbps
 - **ดาวน์โหลดไฟล์ทุกชนิดสูงสุด 36 เธรด (`⚡ ดาวน์โหลดไฟล์`):** รองรับไฟล์ทุกประเภท (PDF, ZIP, RAR, EXE, ISO, APK, เอกสาร ฯลฯ) พร้อมระบบดักจับไฟล์จากเบราว์เซอร์อัตโนมัติ เด้งหน้าต่างเลือกที่เซฟไฟล์ก่อนโหลด, หยุดชั่วคราว/โหลดต่อ (Pause & Resume), จัดหมวดหมู่ไฟล์, และหลอดแสดงผล 36 เธรดแบบเรียลไทม์
 - **ดาวน์โหลดบิท (`🧲 ดาวน์โหลดบิท` — `libtorrent 2.1.3`):** BitTorrent Client ครบวงจรในตัว (เครื่องยนต์เดียวกับ qBittorrent) รองรับไฟล์ `.torrent`, Magnet Link, **สร้างไฟล์ `.torrent` เพื่อปล่อยต่อ (Torrent Creator + Auto-Seed)**, เลือกติ๊กโหลดเฉพาะไฟล์ย่อย, โหลดเรียงชิ้นส่วน (Sequential), จำกัดความเร็ว, หยุดปล่อยอัตโนมัติเมื่อครบ 100%, และดักจับไฟล์ `.torrent` จากเบราว์เซอร์อัตโนมัติ
-- **XT Downloader Extension v1.5.0 (Chrome / Edge / Brave / Firefox):** ดักจับไฟล์ดาวน์โหลดทุกชนิด 36 เธรด, ดักจับไฟล์ `.torrent` / เมนูคลิกขวาโหลด Magnet, จับวิดีโอ/สตรีมเว็บหนัง (MP4, HLS/M3U8, `<iframe>` player) 36 เธรด, เลือกความละเอียด YouTube/โซเชียล (4K / 2K / 1080p / 720p), และล้างหัวไฟล์ภาพปลอม (WEBP/PNG-wrapped TS) อัตโนมัติ
+- **XT Downloader Extension v1.6.0 (Chrome / Edge / Brave / Firefox):** เพิ่มตัวดักสตรีมในหน้าเพลเยอร์ (`page_sniffer.js`) จับลิงก์ `#EXTM3U` / `<MPD>` จากเพลเยอร์ฝังที่ปลอมนามสกุลได้แม่นยำเหมือน IDM, เครื่องยนต์ **Native Multi-Thread HLS Engine** (ถอดรหัส AES-128, ล้างหัวภาพปลอม/ข้ามพิกเซลหลอก 70-byte PNG & ชิ้นส่วน 404 อัตโนมัติ), ดักจับไฟล์ทุกชนิด 36 เธรด (รวม `.safetensors`), และดักจับไฟล์ `.torrent` / ลิงก์ Magnet
 - **ถอดเสียงเพลง AI (Demucs v4):** แยกเสียงร้อง กลอง เบส กีตาร์ เปียโน 6 แทร็ก (รองรับ NVIDIA GPU CUDA & CPU)
 - **แปลง VDO เป็น MP3** และ **ตัดต่อเสียง (Audio Editor):** Waveform แบบโต้ตอบ ตัดช่วง Fade In/Out ปรับความดัง/ความเร็ว และรวมไฟล์
 - **พากย์ไทย & ซับไทย AI:** ถอดเสียงด้วย `faster-whisper`, แปลด้วย Gemini / OpenRouter / LM Studio / OpenAI / Google Translate พร้อม Custom Prompt, พากย์เสียงไทย `edge-tts` และส่งออกไฟล์ Dual-Audio `.MKV` / `.MP4`
@@ -19,7 +19,7 @@
 - **สลับธีม 3 โหมดใน 1 คลิก:** ธีมมืดปกติ, ธีมปิกาจู, และ **ธีม Pokémon All-Star PNG** (ตกแต่งด้วยภาพ PNG โปร่งใสของ Pokéball, Pikachu, ฮิโตะคาเงะ, ฟูชิกิดาเนะ, เซนิกาเมะ ครบทุกหน้าทุกเมนูไม่ซ้ำกัน พร้อมไอคอนลูกบอลโปเกมอนบนทุกปุ่ม)
 
 ## วิธีใช้งาน (Windows Portable `.exe`)
-1. ดาวน์โหลด **`XT_Downloader_Portable_4.10.0.zip`** จากหน้า [Releases](https://github.com/thatch999/XTDownloader/releases)
+1. ดาวน์โหลด **`XT_Downloader_Portable_4.11.0.zip`** จากหน้า [Releases](https://github.com/thatch999/XTDownloader/releases)
 2. แตกไฟล์แล้วดับเบิลคลิก **`XTDownloader.exe`** (เปิดหน้า Splash ตรวจเวอร์ชันแล้วเข้าสู่หน้าต่างโปรแกรม Windows ทันที)
 3. กดปุ่ม **`🧩 ส่วนเสริม & อัปเดต`** ที่แถบด้านซ้าย เพื่อดาวน์โหลดส่วนเสริมที่ต้องการ (FFmpeg / AI พากย์ไทย / Demucs) และเช็กอัปเดตเวอร์ชันใหม่ได้ทันที
 
@@ -34,6 +34,7 @@ python -m venv .venv
 ---
 
 ## ประวัติเวอร์ชัน (Changelog)
+- **v4.11.0:** อัปเกรด **Extension v1.6.0** เพิ่ม **In-Page HLS/DASH Sniffer** (`page_sniffer.js`) + Auto-inject บน Firefox MV3, ยกระดับ **Native Multi-Thread HLS Engine** เป็นตัวหลักสำหรับสตรีมเว็บหนัง (รองรับ AES-128, ล้างหัวภาพปลอม 3-Packet Sync, ข้ามพิกเซลหลอก 1x1 PNG & ชิ้นส่วน 404 อัตโนมัติ, ซ่อนหน้าต่าง `ffmpeg.exe` ถาวร), และเพิ่มหมวด **`🤖 โมเดล AI (.safetensors / .gguf / .ckpt)`** ในหน้าดาวน์โหลดไฟล์
 - **v4.10.0:** เพิ่ม **ธีม Pokémon All-Star PNG Edition** สลับได้ 3 โหมด (`มืดปกติ / ปิกาจู / โปเกมอน`) ประดับภาพ PNG โปร่งใสของ Pikachu, ฮิโตะคาเงะ, ฟูชิกิดาเนะ, เซนิกาเมะ ไม่ซ้ำกันทุกหน้า พร้อมไอคอน Pokéball 10 แบบบนทุกเมนูและปุ่มโฟลเดอร์ + บันทึกประวัติ **`⬇ ดาวน์โหลดสื่อ`** ถาวรข้ามการเปิดปิดโปรแกรม
 - **v4.9.1:** เพิ่มปุ่ม **`⏸ หยุด`**, **`▶ โหลดต่อ (True Resume)`**, **`🔄 โหลดใหม่ (เริ่มจาก 0%)`**, และ **`📂 เปิดโฟลเดอร์`** ในหน้า **`⬇ ดาวน์โหลดสื่อ`** (เก็บไฟล์ค้างกันเน็ตหลุดไม่ให้ต้องเริ่มใหม่ตั้งแต่ต้น) + เพิ่มปุ่ม **`🔄 โหลดใหม่`** ในหน้า **`⚡ ดาวน์โหลดไฟล์`**, เพิ่มตัวเลือกเธรด **`8 / 36 เธรด`** สำหรับดาวน์โหลดสื่อ, แก้ชื่อไฟล์วิดีโอ HLS ให้ใช้ชื่อหน้าเว็บจริงแทน `index-f3-v1-a1.mp4`, และแก้ระบบบันทึก `.XPI` ไม่ให้ติดไฟล์ล็อกบน Firefox
 - **v4.9.0:** เพิ่มระบบ **สร้างไฟล์ `.torrent` (Torrent Creator)** ในเมนู **`🧲 ดาวน์โหลดบิท`** รองรับสร้างจากไฟล์เดี่ยวและทั้งโฟลเดอร์, เลือกรูปแบบ `v1 / Hybrid / v2`, Piece Size, Private Tracker, Tracker URLs, แสดงความคืบหน้าการ Hash แบบเรียลไทม์, คัดลอก Magnet Link และเริ่มปล่อยไฟล์ (Seed 100%) ทันทีหลังสร้างเสร็จ

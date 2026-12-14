@@ -1527,6 +1527,12 @@ class IdmDownloadManager:
                     raise RuntimeError("Paused")
                 try:
                     resp = sess.get(seg_url, timeout=30, verify=False)
+                    if resp.status_code in (404, 410):
+                        # Dead/decoy segment URL — skip immediately without wasting retry time
+                        with dl_lock:
+                            failed_segs[0] += 1
+                            done_frags[0] += 1
+                        return None
                     resp.raise_for_status()
                     raw = resp.content
                     if not raw:
@@ -1536,6 +1542,7 @@ class IdmDownloadManager:
                     # Strip disguised fake PNG/JPG/WEBP/GIF header of ANY size (up to 64 KB)
                     # using 3-packet MPEG-TS sync detection (0x47 every 188 bytes — same as N_m3u8DL-RE / IDM)
                     if not init_uri and raw and raw[0] != 0x47:
+                        found_ts = False
                         search_from = 0
                         max_scan = min(len(raw) - 377, 65536)
                         while search_from < max_scan:
@@ -1544,8 +1551,14 @@ class IdmDownloadManager:
                                 break
                             if raw[pos + 188] == 0x47 and raw[pos + 376] == 0x47:
                                 raw = raw[pos:]
+                                found_ts = True
                                 break
                             search_from = pos + 1
+                        # Pure tiny decoy image (e.g. 70-byte 1x1 PNG pixel injected between TS segments) -> skip cleanly
+                        if not found_ts and len(raw) < 2048:
+                            with dl_lock:
+                                done_frags[0] += 1
+                            return None
                     out_p.write_bytes(raw)
                     n = len(raw)
                     lane = idx % num_lanes
@@ -1620,6 +1633,10 @@ class IdmDownloadManager:
             if init_bytes:
                 out_f.write(init_bytes)
             for sp in seg_paths:
+                if not init_bytes and sp.stat().st_size < 2048:
+                    head1 = sp.read_bytes()[:1]
+                    if head1 != b"\x47":
+                        continue
                 with open(sp, "rb") as sf:
                     shutil.copyfileobj(sf, out_f, length=1024 * 1024)
 
