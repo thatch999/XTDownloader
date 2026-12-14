@@ -295,10 +295,26 @@ function registerContextMenus() {
   } catch {}
 }
 
+async function injectContentIntoWebTabs() {
+  try {
+    const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
+    for (const t of tabs) {
+      if (t.id == null || isLocalWebAppUrl(t.url)) continue;
+      chrome.scripting
+        .insertCSS({ target: { tabId: t.id, allFrames: true }, files: ["content.css"] })
+        .catch(() => {});
+      chrome.scripting
+        .executeScript({ target: { tabId: t.id, allFrames: true }, files: ["content.js"] })
+        .catch(() => {});
+    }
+  } catch {}
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   ensureHeartbeatAlarm();
   sendHeartbeat();
   injectBridgeIntoLocalTabs();
+  injectContentIntoWebTabs();
   registerContextMenus();
 });
 if (chrome.runtime.onStartup) {
@@ -313,6 +329,7 @@ if (chrome.permissions && chrome.permissions.onAdded) {
   chrome.permissions.onAdded.addListener(() => {
     sendHeartbeat();
     injectBridgeIntoLocalTabs();
+    injectContentIntoWebTabs();
   });
 }
 
@@ -921,6 +938,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       if (msg.type === "INJECT_BRIDGE") {
         await injectBridgeIntoLocalTabs();
+        await injectContentIntoWebTabs();
         sendResponse({ ok: true });
         return;
       }

@@ -1,4 +1,6 @@
 (() => {
+  if (window.__XT_CONTENT_LOADED__) return;
+  window.__XT_CONTENT_LOADED__ = true;
   const HOST = location.hostname;
   let disabledOnSite = false;
   let dismissedForSession = false;
@@ -508,7 +510,15 @@
       disabledOnSite = list.includes(HOST);
       if (!disabledOnSite) scanAndDock(true);
     });
-  } catch {}
+  } catch {
+    scanAndDock(true);
+  }
+  // Periodic fallback scan for SPA/Firefox players whose <video> appears after document_idle
+  setInterval(() => {
+    if (!disabledOnSite && !dismissedForSession && (!activeVideo || !document.contains(activeVideo) || !barEl || barEl.style.display === "none")) {
+      scanAndDock(false);
+    }
+  }, 1500);
 
   ["play", "playing", "loadedmetadata", "canplay"].forEach((evName) => {
     document.addEventListener(
