@@ -1509,7 +1509,9 @@ class IdmDownloadManager:
             message=f"กำลังดาวน์โหลดสตรีม HLS ({total_frags} ชิ้น • {num_lanes} เธรด)...",
         )
 
-        def fetch_seg(idx: int, seg_url: str) -> Path:
+        failed_segs = [0]
+
+        def fetch_seg(idx: int, seg_url: str) -> Optional[Path]:
             out_p = segs_dir / f"seg_{idx:06d}.bin"
             if out_p.exists() and out_p.stat().st_size > 0:
                 sz = out_p.stat().st_size
@@ -1518,13 +1520,13 @@ class IdmDownloadManager:
                     total_dl[0] += sz
                 return out_p
 
-            for attempt in range(4):
+            for attempt in range(6):
                 if cancel_ev.is_set():
                     raise RuntimeError("Cancelled")
                 if pause_ev.is_set():
                     raise RuntimeError("Paused")
                 try:
-                    resp = sess.get(seg_url, timeout=20, verify=False)
+                    resp = sess.get(seg_url, timeout=30, verify=False)
                     resp.raise_for_status()
                     raw = resp.content
                     if not raw:
@@ -1575,10 +1577,15 @@ class IdmDownloadManager:
                             )
                     return out_p
                 except Exception:
-                    if cancel_ev.is_set() or pause_ev.is_set() or attempt == 3:
+                    if cancel_ev.is_set() or pause_ev.is_set():
                         raise
-                    time.sleep(0.4 * (attempt + 1))
-            return out_p
+                    if attempt == 5:
+                        with dl_lock:
+                            failed_segs[0] += 1
+                            done_frags[0] += 1
+                        return None
+                    time.sleep(min(3.0, 0.5 * (attempt + 1)))
+            return None
 
         init_bytes = b""
         if init_uri:
@@ -1589,7 +1596,7 @@ class IdmDownloadManager:
         try:
             with concurrent.futures.ThreadPoolExecutor(max_workers=num_lanes) as pool:
                 futs = [pool.submit(fetch_seg, i, u) for i, u in enumerate(seg_urls)]
-                seg_paths = [f.result() for f in futs]
+                seg_paths = [p for p in (f.result() for f in futs) if p is not None and p.exists()]
         finally:
             sess.close()
 
@@ -1597,6 +1604,15 @@ class IdmDownloadManager:
             raise RuntimeError("Cancelled")
         if pause_ev.is_set():
             raise RuntimeError("Paused")
+
+        if not seg_paths or (failed_segs[0] > max(3, int(total_frags * 0.05))):
+            raise RuntimeError(f"โหลดชิ้นส่วนสตรีมไม่ครบ (พลาด {failed_segs[0]}/{total_frags} ชิ้น)")
+        if failed_segs[0] > 0:
+            emit_log(
+                "XT-EXT",
+                f"ข้ามชิ้นส่วนที่เซิร์ฟเวอร์ไม่ตอบสนอง {failed_segs[0]}/{total_frags} ชิ้น และรวมไฟล์ต่อให้อัตโนมัติ",
+                level="warn",
+            )
 
         self._update(task_id, status="processing", progress=99.0, message="กำลังรวมชิ้นส่วนและจัดโครงสร้าง MP4...")
         joined_path = work_dir / ("joined.mp4" if init_bytes else "joined.ts")
@@ -1703,6 +1719,8 @@ class IdmDownloadManager:
             "-reconnect_delay_max",
             "5",
             "-allowed_extensions",
+            "ALL",
+            "-allowed_segment_extensions",
             "ALL",
             "-protocol_whitelist",
             "file,http,https,tcp,tls,crypto",
