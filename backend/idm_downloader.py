@@ -822,12 +822,24 @@ class IdmDownloadManager:
                         raise
                     emit_log(
                         "XT-EXT",
-                        f"yt-dlp อ่านสตรีม HLS ไม่ผ่าน กำลังสลับไปใช้ FFmpeg HLS Fallback ({str(ydl_err)[:80]})",
+                        f"yt-dlp อ่านสตรีม HLS ไม่ผ่าน กำลังใช้ตัวโหลด HLS อัตโนมัติ ({str(ydl_err)[:80]})",
                         level="warn",
                     )
-                    self._download_hls_ffmpeg(
-                        task_id, cancel_ev, work_dir, url, title, mode, headers
-                    )
+                    try:
+                        self._download_hls_native_idm(
+                            task_id, cancel_ev, pause_ev, work_dir, url, title, mode, headers, threads
+                        )
+                    except Exception as nat_err:
+                        if cancel_ev.is_set() or pause_ev.is_set():
+                            raise
+                        emit_log(
+                            "XT-EXT",
+                            f"กำลังสลับไปใช้ FFmpeg HLS Fallback ({str(nat_err)[:80]})",
+                            level="warn",
+                        )
+                        self._download_hls_ffmpeg(
+                            task_id, cancel_ev, work_dir, url, title, mode, headers
+                        )
         except (Exception, yt_dlp.utils.DownloadCancelled) as exc:
             if pause_ev.is_set() and not cancel_ev.is_set():
                 keep_work_dir = True
@@ -1357,6 +1369,222 @@ class IdmDownloadManager:
             message=f"ดาวน์โหลดเสร็จแล้ว! บันทึกที่ {final_path.name}",
         )
         emit_log("XT-EXT", f"ดาวน์โหลดเสร็จสมบูรณ์: {final_path}", level="ok")
+
+    # -----------------------------------------------------------------------
+    # Strategy 2.5: Native Multi-Thread HLS Segment Engine (IDM-style)
+    # Handles disguised .png/.jpg/.webp/.html HLS segments + full browser headers!
+    # -----------------------------------------------------------------------
+    def _download_hls_native_idm(
+        self,
+        task_id: str,
+        cancel_ev: threading.Event,
+        pause_ev: threading.Event,
+        work_dir: Path,
+        url: str,
+        title: str,
+        mode: str,
+        headers: Dict[str, str],
+        threads: int = 8,
+    ) -> None:
+        sess = requests.Session()
+        adapter = HTTPAdapter(pool_connections=40, pool_maxsize=40)
+        sess.mount("http://", adapter)
+        sess.mount("https://", adapter)
+        sess.headers.update(headers)
+
+        r = sess.get(url, timeout=15, verify=False, allow_redirects=True)
+        r.raise_for_status()
+        text = r.text or ""
+        base_url = r.url or url
+        if "#EXTM3U" not in text:
+            raise RuntimeError("ไม่ใช่ไฟล์เพลย์ลิสต์ M3U8 ที่ถูกต้อง")
+
+        # If Master Playlist, pick the highest-bandwidth variant automatically
+        if "#EXT-X-STREAM-INF" in text:
+            lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+            best_bw = -1
+            best_uri = ""
+            for i, ln in enumerate(lines):
+                if ln.startswith("#EXT-X-STREAM-INF") and i + 1 < len(lines):
+                    m_bw = re.search(r"BANDWIDTH=(\d+)", ln)
+                    bw = int(m_bw.group(1)) if m_bw else 0
+                    cand = lines[i + 1]
+                    if not cand.startswith("#") and bw >= best_bw:
+                        best_bw = bw
+                        best_uri = urljoin(base_url, cand)
+            if not best_uri:
+                raise RuntimeError("ไม่พบลิงก์สตรีมย่อยใน Master M3U8")
+            r2 = sess.get(best_uri, timeout=15, verify=False, allow_redirects=True)
+            r2.raise_for_status()
+            text = r2.text or ""
+            base_url = r2.url or best_uri
+
+        # If AES-128 encrypted, delegate to FFmpeg fallback
+        if "#EXT-X-KEY" in text and "METHOD=NONE" not in text:
+            raise RuntimeError("สตรีมมีการเข้ารหัส EXT-X-KEY (ใช้ FFmpeg ถอดรหัส)")
+
+        init_uri = ""
+        m_map = re.search(r'#EXT-X-MAP:[^\n]*URI="([^"]+)"', text)
+        if m_map:
+            init_uri = urljoin(base_url, m_map.group(1))
+
+        seg_urls: List[str] = []
+        for ln in text.splitlines():
+            s = ln.strip()
+            if not s or s.startswith("#"):
+                continue
+            seg_urls.append(urljoin(base_url, s))
+
+        if not seg_urls:
+            raise RuntimeError("ไม่พบชิ้นส่วนวิดีโอในเพลย์ลิสต์ M3U8")
+
+        segs_dir = work_dir / "hls_segs"
+        segs_dir.mkdir(parents=True, exist_ok=True)
+        num_lanes = max(1, min(int(threads or 8), 36, len(seg_urls)))
+        segments = make_initial_segments(num_lanes)
+        total_frags = len(seg_urls)
+        done_frags = [0]
+        total_dl = [0]
+        dl_lock = threading.Lock()
+        t_start = time.time()
+        last_ui = [0.0]
+
+        self._update(
+            task_id,
+            status="downloading",
+            connections=num_lanes,
+            segments=[dict(s) for s in segments],
+            message=f"กำลังดาวน์โหลดสตรีม HLS ({total_frags} ชิ้น • {num_lanes} เธรด)...",
+        )
+
+        def fetch_seg(idx: int, seg_url: str) -> Path:
+            out_p = segs_dir / f"seg_{idx:06d}.bin"
+            if out_p.exists() and out_p.stat().st_size > 0:
+                sz = out_p.stat().st_size
+                with dl_lock:
+                    done_frags[0] += 1
+                    total_dl[0] += sz
+                return out_p
+
+            for attempt in range(4):
+                if cancel_ev.is_set():
+                    raise RuntimeError("Cancelled")
+                if pause_ev.is_set():
+                    raise RuntimeError("Paused")
+                try:
+                    resp = sess.get(seg_url, timeout=20, verify=False)
+                    resp.raise_for_status()
+                    raw = resp.content
+                    if not raw:
+                        raise RuntimeError("Empty segment")
+                    # Strip disguised fake PNG/JPG/WEBP/GIF header before MPEG-TS sync byte 0x47
+                    if not init_uri and raw[0] != 0x47:
+                        pos = raw.find(b"\x47")
+                        if 0 < pos < 4096 and pos + 188 < len(raw) and raw[pos + 188] == 0x47:
+                            raw = raw[pos:]
+                    out_p.write_bytes(raw)
+                    n = len(raw)
+                    lane = idx % num_lanes
+                    with dl_lock:
+                        done_frags[0] += 1
+                        total_dl[0] += n
+                        segments[lane]["downloaded"] += n
+                        segments[lane]["downloaded_str"] = format_bytes(segments[lane]["downloaded"]) or "0 B"
+                        pct = (done_frags[0] / total_frags) * 100.0
+                        segments[lane]["fill_pct"] = round(min(100.0, pct), 1)
+                        segments[lane]["status"] = f"Frag {done_frags[0]}/{total_frags}"
+                        now = time.time()
+                        if now - last_ui[0] >= 0.25 or done_frags[0] == total_frags:
+                            last_ui[0] = now
+                            elapsed = max(0.2, now - t_start)
+                            spd = total_dl[0] / elapsed
+                            rem_frags = max(0, total_frags - done_frags[0])
+                            sec_per_frag = elapsed / max(1, done_frags[0])
+                            eta = rem_frags * sec_per_frag
+                            self._update(
+                                task_id,
+                                status="downloading",
+                                progress=round(min(98.5, pct), 1),
+                                speed=f"{format_bytes(spd)}/s",
+                                eta=format_duration(eta),
+                                downloaded_str=format_bytes(total_dl[0]) or "0 B",
+                                segments=[dict(s) for s in segments],
+                                message=f"กำลังดาวน์โหลดสตรีม ({done_frags[0]}/{total_frags} ชิ้น • {num_lanes} เธรด)...",
+                            )
+                    return out_p
+                except Exception:
+                    if cancel_ev.is_set() or pause_ev.is_set() or attempt == 3:
+                        raise
+                    time.sleep(0.4 * (attempt + 1))
+            return out_p
+
+        init_bytes = b""
+        if init_uri:
+            ri = sess.get(init_uri, timeout=15, verify=False)
+            ri.raise_for_status()
+            init_bytes = ri.content
+
+        try:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=num_lanes) as pool:
+                futs = [pool.submit(fetch_seg, i, u) for i, u in enumerate(seg_urls)]
+                seg_paths = [f.result() for f in futs]
+        finally:
+            sess.close()
+
+        if cancel_ev.is_set():
+            raise RuntimeError("Cancelled")
+        if pause_ev.is_set():
+            raise RuntimeError("Paused")
+
+        self._update(task_id, status="processing", progress=99.0, message="กำลังรวมชิ้นส่วนและจัดโครงสร้าง MP4...")
+        joined_path = work_dir / ("joined.mp4" if init_bytes else "joined.ts")
+        with open(joined_path, "wb") as out_f:
+            if init_bytes:
+                out_f.write(init_bytes)
+            for sp in seg_paths:
+                with open(sp, "rb") as sf:
+                    shutil.copyfileobj(sf, out_f, length=1024 * 1024)
+
+        target_ext = "mp3" if mode == "mp3" else "mp4"
+        ff = shutil.which("ffmpeg")
+        if mode == "mp3" and ff:
+            out_media = work_dir / "final.mp3"
+            subprocess.run([ff, "-y", "-i", str(joined_path), "-vn", "-acodec", "libmp3lame", "-b:a", "320k", str(out_media)], capture_output=True, check=True)
+        elif ff:
+            out_media = work_dir / "final.mp4"
+            res = subprocess.run([ff, "-y", "-i", str(joined_path), "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", str(out_media)], capture_output=True)
+            if res.returncode != 0 or not out_media.exists():
+                res2 = subprocess.run([ff, "-y", "-i", str(joined_path), "-c", "copy", "-movflags", "+faststart", str(out_media)], capture_output=True)
+                if res2.returncode != 0 or not out_media.exists():
+                    out_media = joined_path
+        else:
+            out_media = joined_path
+
+        real_title = title if (title and not is_junk_title(title)) else "xt_video"
+        friendly = sanitize_filename(real_title, out_media.suffix.lstrip(".") or target_ext)
+        dest_dir = get_download_dir()
+        final_path = unique_target_path(dest_dir, friendly)
+        shutil.move(str(out_media), str(final_path))
+
+        sz_str = format_bytes(final_path.stat().st_size) or ""
+        for s in segments:
+            s["fill_pct"] = 100.0
+            s["status"] = "Completed ✓"
+        self._update(
+            task_id,
+            title=real_title[:120],
+            status="completed",
+            progress=100.0,
+            speed="",
+            eta="00:00",
+            total_str=sz_str,
+            downloaded_str=sz_str,
+            segments=[dict(s) for s in segments],
+            output_path=str(final_path),
+            filename=final_path.name,
+            message=f"ดาวน์โหลดเสร็จแล้ว! บันทึกที่ {final_path.name}",
+        )
+        emit_log("XT-EXT", f"ดาวน์โหลด HLS สำเร็จ ({num_lanes} เธรด): {final_path}", level="ok")
 
     # -----------------------------------------------------------------------
     # Strategy 3: FFmpeg Direct HLS Fallback (handles disguised .txt/.png M3U8)

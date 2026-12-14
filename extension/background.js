@@ -301,6 +301,9 @@ async function injectContentIntoWebTabs() {
     for (const t of tabs) {
       if (t.id == null || isLocalWebAppUrl(t.url)) continue;
       chrome.scripting
+        .executeScript({ target: { tabId: t.id, allFrames: true }, files: ["page_sniffer.js"], world: "MAIN" })
+        .catch(() => {});
+      chrome.scripting
         .insertCSS({ target: { tabId: t.id, allFrames: true }, files: ["content.css"] })
         .catch(() => {});
       chrome.scripting
@@ -835,6 +838,46 @@ if (chrome.downloads && chrome.downloads.onCreated) {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
     try {
+      if (msg.type === "REGISTER_SNIFFED_MEDIA" && msg.item && msg.item.url) {
+        const tabId = sender.tab?.id;
+        if (tabId == null) {
+          sendResponse({ ok: false });
+          return;
+        }
+        const tab = await chrome.tabs.get(tabId).catch(() => null);
+        const pageTitle = (tab?.title || "Web Video").replace(/\s+[-|•]\s+[^-|•]+$/, "").trim();
+        if (!tabMedia.has(tabId)) tabMedia.set(tabId, new Map());
+        const map = tabMedia.get(tabId);
+        const url = msg.item.url;
+        if (!map.has(url)) {
+          const item = {
+            url,
+            kind: msg.item.kind || "hls",
+            badge: msg.item.badge || "HLS M3U8",
+            isMaster: Boolean(msg.item.isMaster),
+            size: 0,
+            title: pageTitle || "Web Video",
+            referer: msg.item.referer || tab?.url || "",
+            origin: msg.item.origin || "",
+            qualityLabel: extractQualityHint(url),
+            kbps: 0,
+            durationStr: "",
+            foundAt: Date.now(),
+          };
+          map.set(url, item);
+          saveTabMediaToSession(tabId);
+          updateBadge(tabId);
+          try {
+            chrome.tabs.sendMessage(tabId, { type: "MEDIA_FOUND", count: map.size }).catch(() => {});
+          } catch {}
+          if (item.kind === "hls") {
+            probeAndExpandHls(tabId, item);
+          }
+        }
+        sendResponse({ ok: true });
+        return;
+      }
+
       if (msg.type === "GET_TAB_MEDIA") {
         const tabId = msg.tabId ?? sender.tab?.id;
         if (tabId == null) {

@@ -583,6 +583,24 @@
     obs.observe(document.documentElement || document.body, { childList: true, subtree: true });
   } catch {}
 
+  // Receive confirmed #EXTM3U / <MPD stream URLs sniffed from inside the player's fetch/XHR (catches disguised embed players!)
+  window.addEventListener("message", (ev) => {
+    if (!ev.data || ev.data.type !== "XT_SNIFFED_STREAM" || !ev.data.url) return;
+    try {
+      chrome.runtime.sendMessage({
+        type: "REGISTER_SNIFFED_MEDIA",
+        item: {
+          url: ev.data.url,
+          kind: ev.data.kind || "hls",
+          badge: ev.data.badge || "HLS M3U8",
+          isMaster: Boolean(ev.data.isMaster),
+          referer: location.href,
+          origin: location.origin,
+        },
+      });
+    } catch {}
+  });
+
   try {
     chrome.runtime.onMessage.addListener((msg) => {
       if (msg && msg.type === "MEDIA_FOUND") {
