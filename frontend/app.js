@@ -468,29 +468,35 @@
     analyzeBtn.disabled = true;
 
     try {
-      const res = await fetch("/api/download", {
+      const targetUrl = currentMedia.webpage_url || urlInput.value.trim();
+      const res = await fetch("/api/ext/download", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          url: currentMedia.webpage_url || urlInput.value.trim(),
+          url: targetUrl,
+          title: currentMedia.title || "",
           mode: currentMode,
           quality: selectedQuality,
-          allow_generic: Boolean(currentMedia._allowGeneric),
+          kind: "page",
+          duration_str: currentMedia.duration_str || "",
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "ไม่สามารถเริ่มดาวน์โหลดได้");
 
       const taskId = data.task_id;
+      if (typeof window._xtPollIdmQueueNow === "function") {
+        window._xtPollIdmQueueNow();
+      }
       dlPollTimer = setInterval(async () => {
         try {
-          const pr = await fetch(`/api/progress/${taskId}`);
+          const pr = await fetch(`/api/downloads/popup-task/media/${encodeURIComponent(taskId)}`, { cache: "no-store" });
           const pd = await pr.json();
           if (!pr.ok) throw new Error(pd.detail || "ไม่พบสถานะงานดาวน์โหลด");
 
           const pct = Math.min(100, Math.max(0, Number(pd.progress || 0)));
           progressFill.style.width = `${pct}%`;
-          progressPercent.textContent = `${pct.toFixed(0)}%`;
+          progressPercent.textContent = `${pct.toFixed(1)}%`;
           progressMessage.textContent = pd.message || "กำลังดำเนินการ...";
           progressSpeed.textContent = pd.speed ? `ความเร็ว: ${pd.speed}` : "";
           progressEta.textContent = pd.eta ? `เหลือเวลา: ${pd.eta}` : "";
@@ -499,14 +505,8 @@
             clearInterval(dlPollTimer);
             dlPollTimer = null;
             progressFill.classList.add("done");
-            progressMessage.textContent = "ดาวน์โหลดเสร็จสมบูรณ์! กำลังบันทึกลงเครื่อง...";
-
-            const a = document.createElement("a");
-            a.href = `/api/file/${taskId}`;
-            a.download = pd.filename || "";
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
+            progressPercent.textContent = "100%";
+            progressMessage.textContent = `ดาวน์โหลดเสร็จสมบูรณ์! บันทึกที่ ${pd.filename || pd.save_dir || ""}`;
 
             const timeStr = new Date().toLocaleTimeString("th-TH", {
               hour: "2-digit",
@@ -514,7 +514,7 @@
             });
             saveHistoryItem({
               title: currentMedia.title,
-              url: currentMedia.webpage_url || urlInput.value.trim(),
+              url: targetUrl,
               platform: currentMedia.platform,
               platformLabel: getPlatformDisplayName(currentMedia.platform, currentMedia.platform_label),
               mode: currentMode,
@@ -522,6 +522,15 @@
               time: timeStr,
             });
 
+            setButtonLoading(downloadBtn, false, "กำลังดาวน์โหลด...", "ดาวน์โหลดลงเครื่อง");
+            analyzeBtn.disabled = false;
+            if (typeof window._xtPollIdmQueueNow === "function") {
+              window._xtPollIdmQueueNow();
+            }
+          } else if (pd.status === "cancelled") {
+            clearInterval(dlPollTimer);
+            dlPollTimer = null;
+            progressMessage.textContent = "ยกเลิกการดาวน์โหลดแล้ว";
             setButtonLoading(downloadBtn, false, "กำลังดาวน์โหลด...", "ดาวน์โหลดลงเครื่อง");
             analyzeBtn.disabled = false;
           } else if (pd.status === "error") {
@@ -538,7 +547,7 @@
           setButtonLoading(downloadBtn, false, "กำลังดาวน์โหลด...", "ดาวน์โหลดลงเครื่อง");
           analyzeBtn.disabled = false;
         }
-      }, 600);
+      }, 500);
     } catch (err) {
       setAlertBox(alertBox, err.message || "เกิดข้อผิดพลาดในการดาวน์โหลด");
       resetDlProgress();
@@ -919,6 +928,20 @@
   let idmPollTimer = null;
   let idmPollInFlight = false;
 
+  function formatCompactDate(ts) {
+    if (!ts) return "—";
+    try {
+      const d = new Date(Number(ts) * 1000);
+      const mon = d.toLocaleString("en-US", { month: "short" });
+      const day = String(d.getDate()).padStart(2, "0");
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mm = String(d.getMinutes()).padStart(2, "0");
+      return `${mon} ${day} ${hh}:${mm}`;
+    } catch {
+      return "—";
+    }
+  }
+
   function renderIdmQueue(data) {
     if (!idmQueueList) return;
     if (idmDirLabel && data.download_dir) {
@@ -940,7 +963,21 @@
     }
     idmQueueEmpty.classList.add("hidden");
     idmQueueList.classList.remove("hidden");
+    idmQueueList.classList.add("idm-compact-table");
     idmQueueList.innerHTML = "";
+
+    // Compact IDM Table Header
+    const headLi = document.createElement("li");
+    headLi.className = "idm-tbl-head";
+    headLi.innerHTML =
+      '<span class="col-name">File Name</span>' +
+      '<span class="col-size">Size</span>' +
+      '<span class="col-status">Status</span>' +
+      '<span class="col-rate">Transfer rate</span>' +
+      '<span class="col-eta">Time left</span>' +
+      '<span class="col-date">Date Added</span>' +
+      '<span class="col-act">Actions</span>';
+    idmQueueList.appendChild(headLi);
 
     let hasActive = false;
 
@@ -948,144 +985,209 @@
       const isActive = t.status === "queued" || t.status === "downloading" || t.status === "processing";
       if (isActive) hasActive = true;
 
-      // Default open for active downloads, collapsed for finished (unless user clicked toggle)
+      // Keep rows compact by default (user clicks ▾ to expand inline threads if needed)
       if (!idmDetailsOpenMap.has(t.task_id)) {
-        idmDetailsOpenMap.set(t.task_id, isActive);
-      } else if (t.status === "completed" && idmDetailsOpenMap.get(t.task_id) === "auto") {
         idmDetailsOpenMap.set(t.task_id, false);
       }
       const isExpanded = Boolean(idmDetailsOpenMap.get(t.task_id));
 
       const li = document.createElement("li");
-      li.className = `idm-item ${isActive ? "idm-item-active" : ""}`;
+      li.className = `idm-compact-row ${isActive ? "idm-item-active" : ""}`;
 
-      // 1. Header row (Title + Percent + Details Toggle + Cancel)
-      const top = document.createElement("div");
-      top.className = "idm-item-top";
+      const row = document.createElement("div");
+      row.className = "idm-row-grid";
 
-      const title = document.createElement("div");
-      title.className = "idm-item-title";
-      title.textContent = `${t.filename || t.title}`;
-      title.title = t.url || t.title || "";
+      const openPopupForTask = async () => {
+        try {
+          const r = await fetch(`/api/downloads/open-popup/media/${encodeURIComponent(t.task_id)}`, { method: "POST" });
+          const d = await r.json().catch(() => ({}));
+          if (!d.opened) {
+            window.open(
+              `/download-popup?source=media&task_id=${encodeURIComponent(t.task_id)}`,
+              `xt_pop_media_${t.task_id}`,
+              "width=550,height=535,resizable=yes"
+            );
+          }
+        } catch {}
+      };
 
-      const right = document.createElement("div");
-      right.className = "filedm-action-btns";
+      // Double-click row: open folder if done, or open detached IDM window if active/paused
+      row.addEventListener("dblclick", () => {
+        if (t.status === "completed") {
+          fetch(`/api/ext/open-file/${t.task_id}`, { method: "POST" }).catch(() => {});
+        } else if (isActive || t.status === "paused") {
+          openPopupForTask();
+        }
+      });
 
+      // 1. File Name
+      const nameCell = document.createElement("div");
+      nameCell.className = "idm-cell-name";
+      const displayTitle = t.filename || t.title || "media";
+      nameCell.title = t.error ? `${displayTitle}\n❌ ${t.error}` : `${displayTitle}\n${t.url || ""}`;
+      const ico = document.createElement("span");
+      ico.className = "idm-cell-ico";
+      ico.textContent = (t.mode || "").toLowerCase() === "mp3" ? "🎵" : "🎬";
+      const fnameSpan = document.createElement("span");
+      fnameSpan.className = "idm-cell-fname";
+      fnameSpan.textContent = displayTitle;
+      nameCell.appendChild(ico);
+      nameCell.appendChild(fnameSpan);
+
+      // 2. Size
+      const sizeCell = document.createElement("div");
+      sizeCell.className = "idm-cell-size";
+      sizeCell.textContent = t.total_str || (t.downloaded_str && t.downloaded_str !== "0 B" ? t.downloaded_str : "—");
+
+      // 3. Status (Compact inline bar while downloading, clean text when Complete/Paused/Error)
       const pctVal = Math.min(100, Math.max(0, Number(t.progress || 0)));
-      const pctBadge = document.createElement("span");
-      pctBadge.className = `progress-percent ${t.status === "completed" ? "done" : ""}`;
-      pctBadge.textContent =
-        t.status === "completed"
-          ? "100% ✓"
-          : t.status === "paused"
-          ? `⏸ ${pctVal.toFixed(1)}%`
-          : t.status === "error"
-          ? "ผิดพลาด"
-          : t.status === "cancelled"
-          ? "ยกเลิก"
-          : `${pctVal.toFixed(1)}%`;
-      right.appendChild(pctBadge);
+      const statusCell = document.createElement("div");
+      statusCell.className = "idm-cell-status";
+      if (t.status === "completed") {
+        statusCell.innerHTML = '<span class="idm-st-complete">Complete</span>';
+      } else if (t.status === "error") {
+        statusCell.innerHTML = '<span class="idm-st-error">Error</span>';
+        statusCell.title = t.error || "ดาวน์โหลดไม่สำเร็จ";
+      } else if (t.status === "cancelled") {
+        statusCell.innerHTML = '<span class="idm-st-cancelled">Cancelled</span>';
+      } else {
+        const bar = document.createElement("div");
+        bar.className = "idm-inline-bar";
+        const barFill = document.createElement("div");
+        barFill.className = `idm-inline-fill ${t.status === "paused" ? "paused" : ""}`;
+        barFill.style.width = `${pctVal}%`;
+        bar.appendChild(barFill);
+        const txt = document.createElement("span");
+        txt.className = t.status === "paused" ? "idm-st-paused" : "idm-st-active";
+        txt.textContent =
+          t.status === "paused"
+            ? `${pctVal.toFixed(0)}% ⏸`
+            : t.status === "processing"
+            ? "99%"
+            : `${pctVal.toFixed(1)}%`;
+        statusCell.appendChild(bar);
+        statusCell.appendChild(txt);
+      }
+
+      // 4. Transfer rate
+      const rateCell = document.createElement("div");
+      rateCell.className = "idm-cell-rate";
+      rateCell.textContent = isActive && t.speed ? t.speed : "—";
+
+      // 5. Time left
+      const etaCell = document.createElement("div");
+      etaCell.className = "idm-cell-eta";
+      etaCell.textContent = isActive && t.eta ? t.eta : "—";
+
+      // 6. Date Added
+      const dateCell = document.createElement("div");
+      dateCell.className = "idm-cell-date";
+      dateCell.textContent = formatCompactDate(t.created_at);
+
+      // 7. Compact Actions
+      const actCell = document.createElement("div");
+      actCell.className = "idm-cell-actions";
+
+      if (isActive || t.status === "paused") {
+        const popBtn = document.createElement("button");
+        popBtn.type = "button";
+        popBtn.className = "idm-row-btn";
+        popBtn.title = "เปิดหน้าต่างดาวน์โหลดแยกแบบ IDM";
+        popBtn.textContent = "🪟";
+        popBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openPopupForTask();
+        });
+        actCell.appendChild(popBtn);
+      }
 
       if (t.status === "queued" || t.status === "downloading") {
         const pauseBtn = document.createElement("button");
         pauseBtn.type = "button";
-        pauseBtn.className = "filedm-mini-btn warn";
-        pauseBtn.textContent = "⏸ หยุด";
-        pauseBtn.addEventListener("click", () => {
+        pauseBtn.className = "idm-row-btn warn";
+        pauseBtn.title = "หยุดชั่วคราว";
+        pauseBtn.textContent = "⏸";
+        pauseBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
           fetch(`/api/ext/pause/${t.task_id}`, { method: "POST" }).then(pollIdmQueue);
         });
-        right.appendChild(pauseBtn);
+        actCell.appendChild(pauseBtn);
       } else if (t.status === "paused" || t.status === "error") {
         const resumeBtn = document.createElement("button");
         resumeBtn.type = "button";
-        resumeBtn.className = "filedm-mini-btn ok";
-        resumeBtn.textContent = "▶ โหลดต่อ";
-        resumeBtn.addEventListener("click", () => {
+        resumeBtn.className = "idm-row-btn ok";
+        resumeBtn.title = "โหลดต่อ";
+        resumeBtn.textContent = "▶";
+        resumeBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
           fetch(`/api/ext/resume/${t.task_id}`, { method: "POST" }).then(pollIdmQueue);
         });
-        right.appendChild(resumeBtn);
+        actCell.appendChild(resumeBtn);
       } else if (t.status === "completed") {
         const openBtn = document.createElement("button");
         openBtn.type = "button";
-        openBtn.className = "filedm-mini-btn ok";
-        openBtn.textContent = "📂 เปิดโฟลเดอร์";
-        openBtn.addEventListener("click", () => {
+        openBtn.className = "idm-row-btn ok";
+        openBtn.title = "เปิดโฟลเดอร์ชี้ไฟล์";
+        openBtn.textContent = "📂";
+        openBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
           fetch(`/api/ext/open-file/${t.task_id}`, { method: "POST" }).catch(() => {});
         });
-        right.appendChild(openBtn);
+        actCell.appendChild(openBtn);
       }
 
       if (!isActive) {
         const restartBtn = document.createElement("button");
         restartBtn.type = "button";
-        restartBtn.className = "filedm-mini-btn";
-        restartBtn.title = "ล้างไฟล์ค้างแล้วเริ่มดาวน์โหลดใหม่ตั้งแต่ 0%";
-        restartBtn.textContent = "🔄 โหลดใหม่";
-        restartBtn.addEventListener("click", () => {
+        restartBtn.className = "idm-row-btn";
+        restartBtn.title = "โหลดใหม่ตั้งแต่ 0%";
+        restartBtn.textContent = "🔄";
+        restartBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
           fetch(`/api/ext/restart/${t.task_id}`, { method: "POST" }).then(pollIdmQueue);
         });
-        right.appendChild(restartBtn);
+        actCell.appendChild(restartBtn);
       }
 
       const toggleBtn = document.createElement("button");
       toggleBtn.type = "button";
-      toggleBtn.className = "idm-detail-toggle";
-      toggleBtn.textContent = isExpanded ? "ซ่อน ▴" : "รายละเอียดเธรด ▾";
-      toggleBtn.addEventListener("click", () => {
+      toggleBtn.className = "idm-row-btn";
+      toggleBtn.title = isExpanded ? "ซ่อนรายละเอียดเธรด" : "กางดูรายละเอียดเธรด";
+      toggleBtn.textContent = isExpanded ? "▴" : "▾";
+      toggleBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
         idmDetailsOpenMap.set(t.task_id, !isExpanded);
         renderIdmQueue(data);
       });
-      right.appendChild(toggleBtn);
+      actCell.appendChild(toggleBtn);
 
       if (isActive || t.status === "paused") {
         const cancelBtn = document.createElement("button");
         cancelBtn.type = "button";
-        cancelBtn.className = "filedm-mini-btn danger";
-        cancelBtn.textContent = "ยกเลิก";
-        cancelBtn.addEventListener("click", () => {
+        cancelBtn.className = "idm-row-btn danger";
+        cancelBtn.title = "ยกเลิกการดาวน์โหลด";
+        cancelBtn.textContent = "✕";
+        cancelBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
           fetch(`/api/ext/cancel/${t.task_id}`, { method: "POST" }).then(pollIdmQueue);
         });
-        right.appendChild(cancelBtn);
+        actCell.appendChild(cancelBtn);
       }
 
-      top.appendChild(title);
-      top.appendChild(right);
-      li.appendChild(top);
+      row.appendChild(nameCell);
+      row.appendChild(sizeCell);
+      row.appendChild(statusCell);
+      row.appendChild(rateCell);
+      row.appendChild(etaCell);
+      row.appendChild(dateCell);
+      row.appendChild(actCell);
+      li.appendChild(row);
 
-      // 2. Main Overall Progress Bar (IDM Glossy Animated Bar)
-      const track = document.createElement("div");
-      track.className = "idm-main-track";
-      const fill = document.createElement("div");
-      fill.className = `idm-main-fill ${t.status === "completed" ? "done" : isActive ? "running" : ""}`;
-      fill.style.width = `${pctVal}%`;
-      track.appendChild(fill);
-      li.appendChild(track);
-
-      // 3. Compact Meta Bar (Always Visible)
-      const meta = document.createElement("div");
-      meta.className = "idm-item-meta";
-      const leftMeta = document.createElement("span");
-      leftMeta.textContent = t.error
-        ? `❌ ${t.error}`
-        : `${t.message || ""} • ${(t.mode || "mp4").toUpperCase()} • ${t.connections || 36} เธรด`;
-      const rightMeta = document.createElement("span");
-      const parts = [];
-      if (t.downloaded_str && t.total_str) parts.push(`${t.downloaded_str} / ${t.total_str}`);
-      else if (t.downloaded_str) parts.push(t.downloaded_str);
-      else if (t.total_str) parts.push(t.total_str);
-      if (t.speed) parts.push(t.speed);
-      if (t.eta) parts.push(`เหลือ ${t.eta}`);
-      rightMeta.textContent = parts.join(" • ");
-      meta.appendChild(leftMeta);
-      meta.appendChild(rightMeta);
-      li.appendChild(meta);
-
-      // 4. Expanded IDM-Style Download Status + Multi-Connection Segment Bar + Connections Table
+      // Optional expandable inline thread details when user clicks ▾
       if (isExpanded && !t.error) {
         const detailsWrap = document.createElement("div");
         detailsWrap.className = "idm-details-panel";
 
-        // 4A. Status Info Grid (matching IDM's Download status tab)
         const statusGrid = document.createElement("div");
         statusGrid.className = "idm-status-grid";
 
@@ -1113,7 +1215,6 @@
         });
         detailsWrap.appendChild(statusGrid);
 
-        // 4B. Iconic IDM Multi-Connection Segment Progress Bar
         const segs = Array.isArray(t.segments) && t.segments.length ? t.segments : [];
         if (segs.length > 0) {
           const segHeader = document.createElement("div");
@@ -1139,7 +1240,6 @@
           });
           detailsWrap.appendChild(segTrack);
 
-          // 4C. Per-Connection Live Table (N. | Downloaded | Info)
           const tbl = document.createElement("div");
           tbl.className = "idm-conn-table";
 
@@ -1149,8 +1249,8 @@
           tbl.appendChild(thead);
 
           segs.forEach((s) => {
-            const row = document.createElement("div");
-            row.className = "idm-conn-row";
+            const cRow = document.createElement("div");
+            cRow.className = "idm-conn-row";
             const c1 = document.createElement("span");
             c1.className = "idm-conn-num";
             c1.textContent = String(s.id);
@@ -1161,10 +1261,10 @@
             const stText = t.status === "completed" ? "Completed ✓" : s.status || "Connecting...";
             c3.className = `idm-conn-info ${stText.includes("Completed") ? "ok" : stText.includes("Receiving") ? "rx" : ""}`;
             c3.textContent = stText;
-            row.appendChild(c1);
-            row.appendChild(c2);
-            row.appendChild(c3);
-            tbl.appendChild(row);
+            cRow.appendChild(c1);
+            cRow.appendChild(c2);
+            cRow.appendChild(c3);
+            tbl.appendChild(cRow);
           });
           detailsWrap.appendChild(tbl);
         }

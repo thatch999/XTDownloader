@@ -30,6 +30,11 @@ from backend.downloader import (
 from backend.live_log import emit_log
 from backend.paths import DATA_DIR
 from backend.project_store import load_settings
+from backend.speed_limiter import (
+    SpeedLimiterRegistry,
+    execute_completion_actions,
+    normalize_completion_options,
+)
 
 MEDIA_QUEUE_STATE_FILE = DATA_DIR / "saved_projects" / "media_queue_state.json"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -467,7 +472,7 @@ def sanitize_and_remux_to_mp4(src_path: Path, work_dir: Path) -> Path:
 
 
 def make_initial_segments(count: int) -> List[Dict[str, Any]]:
-    n = max(1, min(int(count or 8), 16))
+    n = max(1, min(int(count or 8), 36))
     span = 100.0 / n
     return [
         {
@@ -491,8 +496,55 @@ class IdmDownloadManager:
         self._cancels: Dict[str, threading.Event] = {}
         self._pauses: Dict[str, threading.Event] = {}
         self._specs: Dict[str, Dict[str, Any]] = {}
+        self._limiters = SpeedLimiterRegistry()
+        self.on_task_started = None  # Optional callback(source: str, task_id: str, title: str)
         self._lock = threading.RLock()
         self._load_state()
+
+    def _notify_task_started(self, task_id: str) -> None:
+        cb = self.on_task_started
+        if not callable(cb):
+            return
+        task = self.get_task(task_id)
+        if not task:
+            return
+        title = task.get("filename") or task.get("title") or task_id
+        try:
+            threading.Thread(target=cb, args=("media", task_id, title), daemon=True).start()
+        except Exception:
+            pass
+
+    def set_task_options(
+        self,
+        task_id: str,
+        speed_limit_enabled: Optional[bool] = None,
+        speed_limit_kbps: Optional[float] = None,
+        completion_options: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if not task:
+                return None
+            if speed_limit_enabled is not None:
+                task["speed_limit_enabled"] = bool(speed_limit_enabled)
+            if speed_limit_kbps is not None:
+                task["speed_limit_kbps"] = max(0.0, float(speed_limit_kbps or 0.0))
+            if completion_options is not None:
+                cur = normalize_completion_options(task.get("completion_options"))
+                cur.update(normalize_completion_options({**cur, **completion_options}))
+                task["completion_options"] = cur
+            lim_en = bool(task.get("speed_limit_enabled", False))
+            lim_kb = float(task.get("speed_limit_kbps") or 0.0)
+            snap = dict(task)
+        self._limiters.set_limit(task_id, lim_en, lim_kb)
+        self._save_state()
+        return snap
+
+    def _run_completion_hooks(self, task_id: str, final_path: Path) -> None:
+        with self._lock:
+            comp_opts = dict(self._tasks.get(task_id, {}).get("completion_options") or {})
+        self._limiters.remove(task_id)
+        execute_completion_actions(str(final_path), final_path.name, comp_opts)
 
     def _load_state(self) -> None:
         if not MEDIA_QUEUE_STATE_FILE.exists():
@@ -573,6 +625,7 @@ class IdmDownloadManager:
             if task_id in self._tasks and self._tasks[task_id]["status"] in ("queued", "downloading"):
                 self._tasks[task_id]["status"] = "paused"
                 self._tasks[task_id]["speed"] = ""
+                self._tasks[task_id]["speed_bps"] = 0.0
                 self._tasks[task_id]["eta"] = ""
                 self._tasks[task_id]["message"] = "หยุดชั่วคราว (กด 'โหลดต่อ' เพื่อดาวน์โหลดต่อจากจุดเดิม)"
                 emit_log("XT-EXT", f"หยุดชั่วคราว [{task_id}] (เก็บไฟล์ค้างไว้พร้อมโหลดต่อ)", level="warn")
@@ -673,6 +726,14 @@ class IdmDownloadManager:
         pause_ev: threading.Event,
         spec: Dict[str, Any],
     ) -> None:
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if task:
+                self._limiters.set_limit(
+                    task_id,
+                    bool(task.get("speed_limit_enabled", False)),
+                    float(task.get("speed_limit_kbps") or 0.0),
+                )
         worker = threading.Thread(
             target=self._run_task,
             args=(
@@ -694,6 +755,7 @@ class IdmDownloadManager:
             daemon=True,
         )
         worker.start()
+        self._notify_task_started(task_id)
 
     def enqueue(
         self,
@@ -751,11 +813,15 @@ class IdmDownloadManager:
                 "status": "queued",
                 "progress": 0.0,
                 "speed": "",
+                "speed_bps": 0.0,
                 "eta": "",
                 "downloaded_str": "0 B",
                 "total_str": "",
                 "duration_str": duration_str or "",
                 "resume_capable": True,
+                "speed_limit_enabled": False,
+                "speed_limit_kbps": 0.0,
+                "completion_options": normalize_completion_options(None),
                 "connections": init_conns,
                 "segments": make_initial_segments(init_conns),
                 "output_path": None,
@@ -855,11 +921,13 @@ class IdmDownloadManager:
                     task_id,
                     status="paused",
                     speed="",
+                    speed_bps=0.0,
                     eta="",
                     message="หยุดชั่วคราว (กด 'โหลดต่อ' เพื่อดาวน์โหลดต่อจากจุดเดิม)",
                 )
             elif cancel_ev.is_set() or isinstance(exc, yt_dlp.utils.DownloadCancelled):
-                self._update(task_id, status="cancelled", speed="", eta="", message="ยกเลิกการดาวน์โหลดแล้ว")
+                self._update(task_id, status="cancelled", speed="", speed_bps=0.0, eta="", message="ยกเลิกการดาวน์โหลดแล้ว")
+                self._limiters.remove(task_id)
                 emit_log("XT-EXT", f"ยกเลิกงาน [{task_id}]", level="warn")
             else:
                 keep_work_dir = True
@@ -867,7 +935,7 @@ class IdmDownloadManager:
                 if isinstance(exc, yt_dlp.utils.DownloadError):
                     lines = [ln.strip() for ln in msg.splitlines() if ln.strip()]
                     msg = lines[-1] if lines else msg
-                self._update(task_id, status="error", speed="", eta="", message="ดาวน์โหลดขัดข้อง (กด 'โหลดต่อ' หรือ 'โหลดใหม่' ได้)", error=msg)
+                self._update(task_id, status="error", speed="", speed_bps=0.0, eta="", message="ดาวน์โหลดขัดข้อง (กด 'โหลดต่อ' หรือ 'โหลดใหม่' ได้)", error=msg)
                 emit_log("XT-EXT", f"ดาวน์โหลดไม่สำเร็จ [{title[:40]}]: {msg}", level="error")
         finally:
             self._save_state()
@@ -962,6 +1030,7 @@ class IdmDownloadManager:
         dl_lock = threading.Lock()
         t_start = time.time()
         last_ui = [0.0]
+        limiter = self._limiters.get(task_id)
 
         def report_progress(delta: int, seg_idx: int = 0, seg_len: int = 0, seg_status: str = "Receiving data...") -> None:
             nonlocal downloaded_bytes
@@ -987,8 +1056,9 @@ class IdmDownloadManager:
                 eta_s = ((total_size - cur) / spd) if (total_size > 0 and spd > 0) else 0
                 self._update(
                     task_id,
-                    progress=round(min(98.0, pct), 1),
+                    progress=round(min(98.0, pct), 2),
                     speed=f"{format_bytes(spd)}/s",
+                    speed_bps=round(spd, 1),
                     eta=format_duration(eta_s) if total_size > 0 else "",
                     downloaded_str=format_bytes(cur) or "0 B",
                     segments=seg_snap,
@@ -1039,6 +1109,7 @@ class IdmDownloadManager:
                                         raise RuntimeError("Paused")
                                     if block:
                                         pf.write(block)
+                                        limiter.consume(len(block), cancel_ev=cancel_ev, pause_ev=pause_ev)
                                         report_progress(len(block), part_idx, part_len, "Receiving data...")
                         report_progress(0, part_idx, part_len, "Completed ✓")
                         return part_path
@@ -1080,6 +1151,7 @@ class IdmDownloadManager:
                             raise RuntimeError("Cancelled")
                         if block:
                             out_f.write(block)
+                            limiter.consume(len(block), cancel_ev=cancel_ev, pause_ev=pause_ev)
                             report_progress(len(block), 0, total_size, "Receiving data...")
             segments[0]["fill_pct"] = 100.0
             segments[0]["status"] = "Completed ✓"
@@ -1117,7 +1189,8 @@ class IdmDownloadManager:
             status="completed",
             progress=100.0,
             speed="",
-            eta="",
+            speed_bps=0.0,
+            eta="00:00",
             total_str=sz_str,
             downloaded_str=sz_str,
             segments=[dict(s) for s in segments],
@@ -1126,6 +1199,7 @@ class IdmDownloadManager:
             message=f"ดาวน์โหลดเสร็จแล้ว! บันทึกที่ {final_path.name}",
         )
         emit_log("XT-EXT", f"ดาวน์โหลดเสร็จสมบูรณ์ ({actual_conns} เธรด): {final_path}", level="ok")
+        self._run_completion_hooks(task_id, final_path)
 
     # -----------------------------------------------------------------------
     # Strategy 2: HLS (.m3u8) / DASH (.mpd) / Social Pages via yt-dlp (up to 36 frags)
@@ -1225,8 +1299,9 @@ class IdmDownloadManager:
                     last_ui[0] = now
                     upd: Dict[str, Any] = {
                         "status": "downloading",
-                        "progress": round(min(98.5, pct), 1),
+                        "progress": round(min(98.5, pct), 2),
                         "speed": f"{format_bytes(spd)}/s" if spd else "",
+                        "speed_bps": round(float(spd), 1) if spd else 0.0,
                         "eta": format_duration(eta) if eta else "",
                         "downloaded_str": format_bytes(dl) or "0 B",
                         "total_str": format_bytes(total) or "",
@@ -1269,6 +1344,9 @@ class IdmDownloadManager:
             "progress_hooks": [progress_hook],
             "socket_timeout": 15,
         }
+        lim_kbps = self._limiters.get(task_id).limit_kbps
+        if lim_kbps > 0:
+            ydl_opts["ratelimit"] = int(lim_kbps * 1024)
         # Only pass raw browser Referer/Origin/Cookie headers for HLS/direct movie streams.
         # Injecting raw browser Cookie/Origin into YouTube breaks yt-dlp's Innertube extractor (KeyError: INNERTUBE_CONTEXT).
         if not is_youtube and not is_page:
@@ -1371,7 +1449,8 @@ class IdmDownloadManager:
             status="completed",
             progress=100.0,
             speed="",
-            eta="",
+            speed_bps=0.0,
+            eta="00:00",
             total_str=sz_str,
             downloaded_str=sz_str,
             segments=[dict(s) for s in segments],
@@ -1380,6 +1459,7 @@ class IdmDownloadManager:
             message=f"ดาวน์โหลดเสร็จแล้ว! บันทึกที่ {final_path.name}",
         )
         emit_log("XT-EXT", f"ดาวน์โหลดเสร็จสมบูรณ์: {final_path}", level="ok")
+        self._run_completion_hooks(task_id, final_path)
 
     # -----------------------------------------------------------------------
     # Strategy 2.5: Native Multi-Thread HLS Segment Engine (IDM-style)
@@ -1502,6 +1582,7 @@ class IdmDownloadManager:
         dl_lock = threading.Lock()
         t_start = time.time()
         last_ui = [0.0]
+        limiter = self._limiters.get(task_id)
 
         self._update(
             task_id,
@@ -1566,6 +1647,7 @@ class IdmDownloadManager:
                             return None
                     out_p.write_bytes(raw)
                     n = len(raw)
+                    limiter.consume(n, cancel_ev=cancel_ev, pause_ev=pause_ev)
                     lane = idx % num_lanes
                     with dl_lock:
                         done_frags[0] += 1
@@ -1586,8 +1668,9 @@ class IdmDownloadManager:
                             self._update(
                                 task_id,
                                 status="downloading",
-                                progress=round(min(98.5, pct), 1),
+                                progress=round(min(98.5, pct), 2),
                                 speed=f"{format_bytes(spd)}/s",
+                                speed_bps=round(spd, 1),
                                 eta=format_duration(eta),
                                 downloaded_str=format_bytes(total_dl[0]) or "0 B",
                                 segments=[dict(s) for s in segments],
@@ -1726,6 +1809,7 @@ class IdmDownloadManager:
             status="completed",
             progress=100.0,
             speed="",
+            speed_bps=0.0,
             eta="00:00",
             total_str=sz_str,
             downloaded_str=sz_str,
@@ -1735,6 +1819,7 @@ class IdmDownloadManager:
             message=f"ดาวน์โหลดเสร็จแล้ว! บันทึกที่ {final_path.name}",
         )
         emit_log("XT-EXT", f"ดาวน์โหลด HLS สำเร็จ ({num_lanes} เธรด): {final_path}", level="ok")
+        self._run_completion_hooks(task_id, final_path)
 
     # -----------------------------------------------------------------------
     # Strategy 3: FFmpeg Direct HLS Fallback (handles disguised .txt/.png M3U8)
@@ -1844,7 +1929,8 @@ class IdmDownloadManager:
             status="completed",
             progress=100.0,
             speed="",
-            eta="",
+            speed_bps=0.0,
+            eta="00:00",
             total_str=sz_str,
             downloaded_str=sz_str,
             segments=[dict(s) for s in segments],
@@ -1853,6 +1939,7 @@ class IdmDownloadManager:
             message=f"ดาวน์โหลดเสร็จแล้ว! บันทึกที่ {final_path.name}",
         )
         emit_log("XT-EXT", f"ดาวน์โหลด HLS เสร็จสมบูรณ์ (FFmpeg): {final_path}", level="ok")
+        self._run_completion_hooks(task_id, final_path)
 
 
 idm_manager = IdmDownloadManager()

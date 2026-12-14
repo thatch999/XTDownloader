@@ -157,10 +157,22 @@
   sbLogBtn.title = "คลิกเพื่อกาง / พับหน้าต่าง Terminal Log";
   sbLogBtn.textContent = "▶ TERMINAL LOG: พร้อมใช้งาน ▴";
 
+  // Live Download Progress Indicator on Bottom Bar (Auto-hides at 100%)
+  const sbDlPill = document.createElement("button");
+  sbDlPill.id = "win-sb-dl-pill";
+  sbDlPill.type = "button";
+  sbDlPill.className = "win-sb-dl-pill hidden";
+  sbDlPill.title = "คลิกเพื่อเปิด / ดึงหน้าต่างดาวน์โหลดแยกแบบ IDM ขึ้นมาด้านหน้า";
+  sbDlPill.innerHTML = `
+    <span class="win-sb-dl-label" id="win-sb-dl-label">⬇ 0%</span>
+    <span class="win-sb-dl-track"><span class="win-sb-dl-fill" id="win-sb-dl-fill"></span></span>
+    <span class="win-sb-dl-speed" id="win-sb-dl-speed"></span>
+  `;
+
   const sbRight = document.createElement("div");
   sbRight.className = "win-sb-right";
   const sbVerSpan = document.createElement("span");
-  sbVerSpan.textContent = "XT Downloader v4.7.0";
+  sbVerSpan.textContent = "XT Downloader v4.12.0";
   sbRight.appendChild(sbVerSpan);
   fetch("/api/health", { cache: "no-store" })
     .then((r) => r.json())
@@ -171,6 +183,7 @@
 
   statusbar.appendChild(sbLeft);
   statusbar.appendChild(sbLogBtn);
+  statusbar.appendChild(sbDlPill);
   statusbar.appendChild(sbRight);
 
   // Hide CMD panel into drawer by default; clicking status bar button toggles it cleanly
@@ -205,6 +218,72 @@
   };
   setInterval(syncLiveStatus, 1000);
   syncLiveStatus();
+
+  // Live Active Download Percentage on Bottom Bar + Main Taskbar Progress (auto-hides at 100%)
+  const sbDlLabel = document.getElementById("win-sb-dl-label");
+  const sbDlFill = document.getElementById("win-sb-dl-fill");
+  const sbDlSpeed = document.getElementById("win-sb-dl-speed");
+  let lastPrimaryTask = null;
+  let wasDownloading = false;
+  let hidePillTimer = null;
+  let dlSummaryTimer = null;
+
+  sbDlPill.addEventListener("click", () => {
+    if (!lastPrimaryTask) return;
+    fetch(
+      `/api/downloads/open-popup/${encodeURIComponent(lastPrimaryTask.source)}/${encodeURIComponent(lastPrimaryTask.task_id)}`,
+      { method: "POST" }
+    ).catch(() => {});
+  });
+
+  async function pollActiveDownloadsBar() {
+    let nextMs = 1300;
+    try {
+      const res = await fetch("/api/downloads/active-summary", { cache: "no-store" });
+      if (res.ok) {
+        const d = await res.json();
+        const cnt = Number(d.active_count || 0);
+        const pct = Math.min(100, Math.max(0, Number(d.overall_progress || 0)));
+
+        if (cnt > 0) {
+          wasDownloading = true;
+          lastPrimaryTask = d.primary_task || null;
+          if (hidePillTimer) {
+            clearTimeout(hidePillTimer);
+            hidePillTimer = null;
+          }
+          sbDlPill.classList.remove("hidden", "done-fade");
+          if (sbDlLabel) {
+            sbDlLabel.textContent =
+              cnt > 1 ? `⬇ กำลังโหลด ${cnt} งาน • ${pct.toFixed(1)}%` : `⬇ กำลังโหลด ${pct.toFixed(1)}%`;
+          }
+          if (sbDlFill) sbDlFill.style.width = `${pct}%`;
+          if (sbDlSpeed) sbDlSpeed.textContent = d.total_speed_str || "";
+          window.pywebview?.api?.update_main_taskbar?.(cnt, pct);
+          nextMs = 450;
+        } else {
+          window.pywebview?.api?.update_main_taskbar?.(0, 0);
+          if (wasDownloading) {
+            wasDownloading = false;
+            lastPrimaryTask = null;
+            if (sbDlLabel) sbDlLabel.textContent = "✅ 100%";
+            if (sbDlFill) sbDlFill.style.width = "100%";
+            if (sbDlSpeed) sbDlSpeed.textContent = "";
+            sbDlPill.classList.add("done-fade");
+            hidePillTimer = setTimeout(() => {
+              sbDlPill.classList.add("hidden");
+              sbDlPill.classList.remove("done-fade");
+            }, 1100);
+          } else if (!hidePillTimer) {
+            sbDlPill.classList.add("hidden");
+          }
+        }
+      }
+    } catch {}
+    if (dlSummaryTimer) clearTimeout(dlSummaryTimer);
+    dlSummaryTimer = setTimeout(pollActiveDownloadsBar, nextMs);
+  }
+  pollActiveDownloadsBar();
 
   // Disable browser right-click context menu on UI chrome (keep normal menu inside text inputs!)
   document.addEventListener("contextmenu", (e) => {

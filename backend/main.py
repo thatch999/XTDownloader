@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from backend.addon_manager import addon_manager
 from backend.audio_editor import ALLOWED_EDITOR_EXTS, audio_editor_manager
 from backend.converter import ALLOWED_VIDEO_EXTS, converter_manager
-from backend.downloader import COOKIES_FILE, TEMP_DIR, download_manager, extract_media_info, sanitize_filename
+from backend.downloader import COOKIES_FILE, TEMP_DIR, download_manager, extract_media_info, format_bytes, sanitize_filename
 from backend.dubber import (
     ALLOWED_DUB_EXTS,
     FONTS_DIR,
@@ -105,13 +105,13 @@ def get_temp_downloads_size() -> int:
     return total
 
 
-app = FastAPI(title="XT Downloader", version="4.11.0")
+app = FastAPI(title="XT Downloader", version="4.12.0")
 
 
 @app.middleware("http")
 async def add_static_no_cache_header(request, call_next):
     response = await call_next(request)
-    if request.url.path in ("/", "/splash", "/extension-guide") or request.url.path.startswith("/static/"):
+    if request.url.path in ("/", "/splash", "/extension-guide", "/download-popup") or request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
     return response
 
@@ -123,7 +123,7 @@ if _startup_cleanup["freed_bytes"] > 0:
         f"ล้างไฟล์ชั่วคราวเก่าจากรอบก่อนอัตโนมัติ: {_startup_cleanup['freed_bytes'] / (1024**2):.1f} MB",
         level="ok",
     )
-emit_log("SERVER", "XT Downloader v4.11.0 พร้อมใช้งานที่ http://localhost:8000", level="ok")
+emit_log("SERVER", "XT Downloader v4.12.0 พร้อมใช้งานที่ http://localhost:8000", level="ok")
 
 app.add_middleware(
     CORSMiddleware,
@@ -1457,6 +1457,28 @@ def api_update_ytdlp():
 
 
 DESKTOP_SHOW_CALLBACK = None
+DESKTOP_OPEN_POPUP_CALLBACK = None
+
+
+def _dispatch_open_popup(source: str, task_id: str, title: str = "", force: bool = False) -> bool:
+    cb = DESKTOP_OPEN_POPUP_CALLBACK
+    if callable(cb):
+        try:
+            cb(source, task_id, title, force)
+            return True
+        except TypeError:
+            try:
+                cb(source, task_id, title)
+                return True
+            except Exception:
+                pass
+        except Exception:
+            pass
+    return False
+
+
+file_download_manager.on_task_started = lambda src, tid, ttl: _dispatch_open_popup(src, tid, ttl, False)
+idm_manager.on_task_started = lambda src, tid, ttl: _dispatch_open_popup(src, tid, ttl, False)
 
 
 # ---------------------------------------------------------------------------
@@ -2055,9 +2077,222 @@ def api_desktop_show(payload: DesktopShowRequest | None = None):
     return {"ok": False, "shown": False}
 
 
+class PopupOptionsRequest(BaseModel):
+    speed_limit_enabled: bool | None = None
+    speed_limit_kbps: float | None = None
+    completion_options: dict | None = None
+
+
+def _get_popup_task_payload(source: str, task_id: str) -> dict | None:
+    src = (source or "").lower().strip()
+    if src == "filedm":
+        t = file_download_manager.get_task(task_id)
+        if not t:
+            return None
+        return {
+            "source": "filedm",
+            "task_id": t["task_id"],
+            "url": t.get("url") or "",
+            "filename": t.get("filename") or "download.bin",
+            "title": t.get("filename") or "download.bin",
+            "status": t.get("status") or "queued",
+            "progress": float(t.get("progress") or 0.0),
+            "downloaded_str": t.get("downloaded_str") or "0 B",
+            "total_str": t.get("total_str") or "",
+            "speed": t.get("speed") or "",
+            "speed_bps": float(t.get("speed_bps") or 0.0),
+            "eta": t.get("eta") or "",
+            "resume_capable": t.get("resume_capable", True),
+            "connections": int(t.get("connections") or 1),
+            "segments": t.get("segments") or [],
+            "message": t.get("message") or "",
+            "error": t.get("error"),
+            "save_dir": t.get("save_dir") or "",
+            "output_path": t.get("output_path"),
+            "speed_limit_enabled": bool(t.get("speed_limit_enabled", False)),
+            "speed_limit_kbps": float(t.get("speed_limit_kbps") or 0.0),
+            "completion_options": t.get("completion_options") or {
+                "auto_close": True,
+                "open_folder": False,
+                "open_file": False,
+                "notify_toast": False,
+            },
+            "mode": "file",
+            "duration_str": "",
+        }
+    elif src == "media":
+        t = idm_manager.get_task(task_id)
+        if not t:
+            return None
+        display_name = t.get("filename") or t.get("title") or "media.mp4"
+        return {
+            "source": "media",
+            "task_id": t["task_id"],
+            "url": t.get("url") or "",
+            "filename": display_name,
+            "title": t.get("title") or display_name,
+            "status": t.get("status") or "queued",
+            "progress": float(t.get("progress") or 0.0),
+            "downloaded_str": t.get("downloaded_str") or "0 B",
+            "total_str": t.get("total_str") or "",
+            "speed": t.get("speed") or "",
+            "speed_bps": float(t.get("speed_bps") or 0.0),
+            "eta": t.get("eta") or "",
+            "resume_capable": t.get("resume_capable", True),
+            "connections": int(t.get("connections") or 1),
+            "segments": t.get("segments") or [],
+            "message": t.get("message") or "",
+            "error": t.get("error"),
+            "save_dir": str(get_download_dir()),
+            "output_path": t.get("output_path"),
+            "speed_limit_enabled": bool(t.get("speed_limit_enabled", False)),
+            "speed_limit_kbps": float(t.get("speed_limit_kbps") or 0.0),
+            "completion_options": t.get("completion_options") or {
+                "auto_close": True,
+                "open_folder": False,
+                "open_file": False,
+                "notify_toast": False,
+            },
+            "mode": t.get("mode") or "mp4",
+            "duration_str": t.get("duration_str") or "",
+        }
+    return None
+
+
+@app.get("/api/downloads/popup-task/{source}/{task_id}")
+def api_downloads_popup_task(source: str, task_id: str):
+    data = _get_popup_task_payload(source, task_id)
+    if not data:
+        raise HTTPException(status_code=404, detail="ไม่พบงานดาวน์โหลดนี้")
+    return data
+
+
+@app.post("/api/downloads/popup-options/{source}/{task_id}")
+def api_downloads_popup_options(source: str, task_id: str, payload: PopupOptionsRequest):
+    src = (source or "").lower().strip()
+    if src == "filedm":
+        updated = file_download_manager.set_task_options(
+            task_id,
+            speed_limit_enabled=payload.speed_limit_enabled,
+            speed_limit_kbps=payload.speed_limit_kbps,
+            completion_options=payload.completion_options,
+        )
+    elif src == "media":
+        updated = idm_manager.set_task_options(
+            task_id,
+            speed_limit_enabled=payload.speed_limit_enabled,
+            speed_limit_kbps=payload.speed_limit_kbps,
+            completion_options=payload.completion_options,
+        )
+    else:
+        raise HTTPException(status_code=400, detail="ประเภทงานดาวน์โหลดไม่ถูกต้อง")
+    if not updated:
+        raise HTTPException(status_code=404, detail="ไม่พบงานดาวน์โหลดนี้")
+    return _get_popup_task_payload(src, task_id)
+
+
+@app.post("/api/downloads/popup-action/{source}/{task_id}/{action}")
+def api_downloads_popup_action(source: str, task_id: str, action: str):
+    src = (source or "").lower().strip()
+    act = (action or "").lower().strip()
+    mgr = file_download_manager if src == "filedm" else idm_manager if src == "media" else None
+    if mgr is None:
+        raise HTTPException(status_code=400, detail="ประเภทงานไม่ถูกต้อง")
+
+    if act == "pause":
+        return {"ok": mgr.pause_task(task_id)}
+    if act == "resume":
+        return {"ok": mgr.resume_task(task_id)}
+    if act == "cancel":
+        return {"ok": mgr.cancel_task(task_id)}
+    if act == "restart":
+        return {"ok": mgr.restart_task(task_id)}
+    if act in ("open_folder", "open_file"):
+        t = mgr.get_task(task_id)
+        if not t or not t.get("output_path"):
+            raise HTTPException(status_code=404, detail="ไม่พบไฟล์ที่ดาวน์โหลดเสร็จแล้ว")
+        fp = Path(t["output_path"])
+        if not fp.exists():
+            raise HTTPException(status_code=404, detail="ไฟล์ถูกย้ายหรือลบไปแล้ว")
+        if act == "open_file":
+            os.startfile(str(fp))
+        else:
+            subprocess.Popen(["explorer", "/select,", str(fp)])
+        return {"ok": True}
+    raise HTTPException(status_code=400, detail="คำสั่งไม่ถูกต้อง")
+
+
+@app.post("/api/downloads/open-popup/{source}/{task_id}")
+def api_downloads_open_popup(source: str, task_id: str):
+    data = _get_popup_task_payload(source, task_id)
+    if not data:
+        raise HTTPException(status_code=404, detail="ไม่พบงานดาวน์โหลดนี้")
+    opened = _dispatch_open_popup(data["source"], data["task_id"], data["filename"], True)
+    return {"ok": True, "opened": opened}
+
+
+@app.get("/api/downloads/active-summary")
+def api_downloads_active_summary():
+    active_items = []
+    for t in idm_manager.list_tasks():
+        if t.get("status") in ("queued", "downloading", "processing"):
+            active_items.append(
+                {
+                    "source": "media",
+                    "task_id": t["task_id"],
+                    "filename": t.get("filename") or t.get("title") or "media",
+                    "status": t.get("status"),
+                    "progress": float(t.get("progress") or 0.0),
+                    "speed": t.get("speed") or "",
+                    "speed_bps": float(t.get("speed_bps") or 0.0),
+                    "eta": t.get("eta") or "",
+                    "created_at": float(t.get("created_at") or 0.0),
+                }
+            )
+    for t in file_download_manager.list_tasks():
+        if t.get("status") in ("queued", "downloading"):
+            active_items.append(
+                {
+                    "source": "filedm",
+                    "task_id": t["task_id"],
+                    "filename": t.get("filename") or "file",
+                    "status": t.get("status"),
+                    "progress": float(t.get("progress") or 0.0),
+                    "speed": t.get("speed") or "",
+                    "speed_bps": float(t.get("speed_bps") or 0.0),
+                    "eta": t.get("eta") or "",
+                    "created_at": float(t.get("created_at") or 0.0),
+                }
+            )
+
+    active_items.sort(key=lambda x: x["created_at"], reverse=True)
+    count = len(active_items)
+    if count == 0:
+        return {
+            "active_count": 0,
+            "overall_progress": 0.0,
+            "total_speed_bps": 0.0,
+            "total_speed_str": "",
+            "primary_task": None,
+            "tasks": [],
+        }
+
+    overall_pct = round(sum(x["progress"] for x in active_items) / count, 1)
+    total_spd = sum(x["speed_bps"] for x in active_items)
+    spd_str = f"{format_bytes(total_spd)}/s" if total_spd > 0 else (active_items[0].get("speed") or "")
+    return {
+        "active_count": count,
+        "overall_progress": overall_pct,
+        "total_speed_bps": round(total_spd, 1),
+        "total_speed_str": spd_str,
+        "primary_task": active_items[0],
+        "tasks": active_items,
+    }
+
+
 @app.get("/api/health")
 def api_health():
-    return {"status": "ok", "app": "XT Downloader", "version": "4.11.0"}
+    return {"status": "ok", "app": "XT Downloader", "version": "4.12.0"}
 
 
 # Serve static frontend assets and bundled fonts
@@ -2074,6 +2309,11 @@ def serve_index():
 @app.get("/splash")
 def serve_splash():
     return FileResponse(str(FRONTEND_DIR / "splash.html"))
+
+
+@app.get("/download-popup")
+def serve_download_popup():
+    return FileResponse(str(FRONTEND_DIR / "download-popup.html"))
 
 
 @app.get("/favicon.ico")

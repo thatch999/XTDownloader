@@ -16,6 +16,15 @@ if sys.stderr is None:
     sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
 from backend.paths import APP_DIR, DATA_DIR, activate_installed_addons
+from backend.win_taskbar import (
+    TBPF_ERROR,
+    TBPF_NORMAL,
+    TBPF_PAUSED,
+    clear_taskbar_progress,
+    get_hwnd_from_pywebview_window,
+    set_taskbar_progress,
+    set_window_title,
+)
 
 activate_installed_addons()
 
@@ -24,6 +33,7 @@ PORT = 8000
 APP_URL = f"http://localhost:{PORT}"
 DESKTOP_URL = f"http://{HOST}:{PORT}/?desktop=1"
 SPLASH_URL = f"http://{HOST}:{PORT}/splash"
+POPUP_BASE_URL = f"http://{HOST}:{PORT}/download-popup"
 REG_RUN_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 REG_VALUE_NAME = "XTDownloader"
 APP_USER_MODEL_ID = "XTDownloader.DesktopApp"
@@ -32,6 +42,10 @@ MAIN_WIDTH = 1240
 MAIN_HEIGHT = 820
 SPLASH_WIDTH = 400
 SPLASH_HEIGHT = 250
+POPUP_WIDTH = 548
+POPUP_HEIGHT_EXPANDED = 532
+POPUP_HEIGHT_COMPACT = 324
+MAX_AUTO_POPUPS = 6
 
 
 def register_windows_app_identity() -> None:
@@ -122,23 +136,14 @@ def open_download_folder() -> None:
         pass
 
 
-def apply_windows_chrome_and_icon(window_title: str) -> None:
-    """Apply Windows 11 native rounded corners, dark frame, and glossy XT .ico on Taskbar."""
-    if sys.platform != "win32":
+def apply_windows_chrome_to_hwnd(hwnd: int) -> None:
+    """Apply Windows 11 native rounded corners, dark frame, and glossy XT .ico to a specific HWND."""
+    if sys.platform != "win32" or not hwnd:
         return
     try:
         user32 = ctypes.windll.user32
         dwmapi = ctypes.windll.dwmapi
         ico_path = APP_DIR / "frontend" / "logo.ico"
-
-        hwnd = 0
-        for _ in range(30):
-            hwnd = user32.FindWindowW(None, window_title)
-            if hwnd:
-                break
-            time.sleep(0.1)
-        if not hwnd:
-            return
 
         # 1. Windows 10/11 Immersive Dark Mode
         dark = ctypes.c_int(1)
@@ -165,6 +170,266 @@ def apply_windows_chrome_and_icon(window_title: str) -> None:
                 user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, hicon_small)
     except Exception:
         pass
+
+
+def apply_windows_chrome_and_icon(window_title: str) -> None:
+    """Apply Windows 11 native rounded corners, dark frame, and glossy XT .ico on Taskbar."""
+    if sys.platform != "win32":
+        return
+    try:
+        user32 = ctypes.windll.user32
+        hwnd = 0
+        for _ in range(30):
+            hwnd = user32.FindWindowW(None, window_title)
+            if hwnd:
+                break
+            time.sleep(0.1)
+        if hwnd:
+            apply_windows_chrome_to_hwnd(hwnd)
+    except Exception:
+        pass
+
+
+class PopupBridgeApi:
+    """JS-to-Windows native controls exposed to each IDM-style detached download window."""
+
+    def __init__(self, popup_mgr: "DownloadPopupManager", key: tuple[str, str], show_main_fn) -> None:
+        self._mgr = popup_mgr
+        self._key = key
+        self._show_main_fn = show_main_fn
+
+    def minimize(self) -> bool:
+        return self._mgr.minimize_popup(self._key)
+
+    def close_popup(self) -> bool:
+        return self._mgr.close_popup(self._key)
+
+    def set_expanded(self, expanded: bool) -> bool:
+        return self._mgr.resize_popup(self._key, bool(expanded))
+
+    def update_progress(self, pct: float, title: str, status: str = "downloading") -> bool:
+        return self._mgr.update_popup_progress(self._key, float(pct or 0.0), str(title or ""), str(status or "downloading"))
+
+    def focus_main(self) -> bool:
+        try:
+            self._show_main_fn()
+            return True
+        except Exception:
+            return False
+
+
+class DownloadPopupManager:
+    """Manages independent IDM-style detached download progress windows (pywebview multi-window)."""
+
+    def __init__(self, show_main_fn, quitting_ev: threading.Event) -> None:
+        self._lock = threading.Lock()
+        self._popups: dict[tuple[str, str], dict] = {}
+        self._show_main_fn = show_main_fn
+        self._quitting = quitting_ev
+        self._cascade_idx = 0
+        self._webview_ready = threading.Event()
+
+    def mark_ready(self) -> None:
+        self._webview_ready.set()
+
+    def _bring_hwnd_front(self, hwnd: int) -> None:
+        if sys.platform != "win32" or not hwnd:
+            return
+        try:
+            user32 = ctypes.windll.user32
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+            user32.SetForegroundWindow(hwnd)
+        except Exception:
+            pass
+
+    def open_popup(self, source: str, task_id: str, title: str = "", force: bool = False) -> bool:
+        if self._quitting.is_set() or not self._webview_ready.is_set():
+            return False
+        key = (str(source), str(task_id))
+
+        with self._lock:
+            existing = self._popups.get(key)
+            if existing is not None:
+                win = existing.get("window")
+                hwnd = int(existing.get("hwnd") or 0)
+                try:
+                    if win is not None:
+                        win.show()
+                        win.restore()
+                    if hwnd:
+                        threading.Thread(target=self._bring_hwnd_front, args=(hwnd,), daemon=True).start()
+                    return True
+                except Exception:
+                    self._popups.pop(key, None)
+
+            if not force and len(self._popups) >= MAX_AUTO_POPUPS:
+                return False
+
+            idx = self._cascade_idx
+            self._cascade_idx = (self._cascade_idx + 1) % 8
+
+        try:
+            import webview
+            from urllib.parse import quote
+
+            base_x, base_y = get_screen_center(POPUP_WIDTH, POPUP_HEIGHT_EXPANDED)
+            offset = (idx % 6) * 28
+            px = max(24, base_x + offset - 56)
+            py = max(24, base_y + offset - 42)
+
+            short_name = (title or task_id).strip()
+            if len(short_name) > 46:
+                short_name = short_name[:43] + "..."
+            init_title = f"0% {short_name}"
+            url = f"{POPUP_BASE_URL}?source={quote(str(source))}&task_id={quote(str(task_id))}&desktop=1"
+
+            api = PopupBridgeApi(self, key, self._show_main_fn)
+            win = webview.create_window(
+                title=init_title,
+                url=url,
+                x=px,
+                y=py,
+                width=POPUP_WIDTH,
+                height=POPUP_HEIGHT_EXPANDED,
+                min_size=(480, 290),
+                background_color="#0e0e14",
+                frameless=True,
+                easy_drag=False,
+                resizable=True,
+                js_api=api,
+            )
+
+            entry = {"window": win, "hwnd": 0, "init_title": init_title, "api": api}
+            with self._lock:
+                self._popups[key] = entry
+
+            def _on_closed() -> None:
+                with self._lock:
+                    removed = self._popups.pop(key, None)
+                if removed and removed.get("hwnd"):
+                    clear_taskbar_progress(int(removed["hwnd"]))
+
+            def _init_chrome() -> None:
+                hwnd = 0
+                for _ in range(30):
+                    hwnd = get_hwnd_from_pywebview_window(win, fallback_title=init_title)
+                    if hwnd:
+                        break
+                    time.sleep(0.08)
+                if hwnd:
+                    with self._lock:
+                        if key in self._popups:
+                            self._popups[key]["hwnd"] = hwnd
+                    apply_windows_chrome_to_hwnd(hwnd)
+
+            try:
+                win.events.closed += _on_closed
+            except Exception:
+                pass
+            try:
+                win.events.shown += lambda: threading.Thread(target=_init_chrome, daemon=True).start()
+            except Exception:
+                pass
+            threading.Thread(target=_init_chrome, daemon=True).start()
+            return True
+        except Exception:
+            with self._lock:
+                self._popups.pop(key, None)
+            return False
+
+    def _ensure_hwnd(self, key: tuple[str, str]) -> int:
+        with self._lock:
+            entry = self._popups.get(key)
+            if not entry:
+                return 0
+            hwnd = int(entry.get("hwnd") or 0)
+            win = entry.get("window")
+            init_title = entry.get("init_title") or ""
+        if hwnd:
+            return hwnd
+        hwnd = get_hwnd_from_pywebview_window(win, fallback_title=init_title)
+        if hwnd:
+            with self._lock:
+                if key in self._popups:
+                    self._popups[key]["hwnd"] = hwnd
+        return hwnd
+
+    def minimize_popup(self, key: tuple[str, str]) -> bool:
+        with self._lock:
+            entry = self._popups.get(key)
+            win = entry.get("window") if entry else None
+        if win is not None:
+            try:
+                win.minimize()
+                return True
+            except Exception:
+                pass
+        return False
+
+    def resize_popup(self, key: tuple[str, str], expanded: bool) -> bool:
+        with self._lock:
+            entry = self._popups.get(key)
+            win = entry.get("window") if entry else None
+        if win is not None:
+            try:
+                target_h = POPUP_HEIGHT_EXPANDED if expanded else POPUP_HEIGHT_COMPACT
+                cur_w = max(480, int(getattr(win, "width", POPUP_WIDTH) or POPUP_WIDTH))
+                win.resize(cur_w, target_h)
+                return True
+            except Exception:
+                pass
+        return False
+
+    def update_popup_progress(self, key: tuple[str, str], pct: float, title: str, status: str) -> bool:
+        hwnd = self._ensure_hwnd(key)
+        if not hwnd:
+            return False
+        if title:
+            set_window_title(hwnd, title)
+        st = status.lower()
+        if st in ("completed", "cancelled"):
+            clear_taskbar_progress(hwnd)
+        elif st == "paused":
+            set_taskbar_progress(hwnd, pct, TBPF_PAUSED)
+        elif st == "error":
+            set_taskbar_progress(hwnd, max(pct, 10.0), TBPF_ERROR)
+        else:
+            set_taskbar_progress(hwnd, max(pct, 1.0), TBPF_NORMAL)
+        return True
+
+    def close_popup(self, key: tuple[str, str]) -> bool:
+        with self._lock:
+            entry = self._popups.pop(key, None)
+        if not entry:
+            return False
+        hwnd = int(entry.get("hwnd") or 0)
+        if hwnd:
+            clear_taskbar_progress(hwnd)
+        win = entry.get("window")
+        if win is not None:
+            def _do_destroy() -> None:
+                try:
+                    win.destroy()
+                except Exception:
+                    pass
+            threading.Thread(target=_do_destroy, daemon=True).start()
+            return True
+        return False
+
+    def close_all(self) -> None:
+        with self._lock:
+            entries = list(self._popups.values())
+            self._popups.clear()
+        for entry in entries:
+            hwnd = int(entry.get("hwnd") or 0)
+            if hwnd:
+                clear_taskbar_progress(hwnd)
+            win = entry.get("window")
+            if win is not None:
+                try:
+                    win.destroy()
+                except Exception:
+                    pass
 
 
 class DesktopBridgeApi:
@@ -316,6 +581,22 @@ class DesktopBridgeApi:
         self._quit_fn()
         return True
 
+    def update_main_taskbar(self, active_count: int, overall_pct: float) -> bool:
+        """Show aggregate download progress on the main XT Downloader Taskbar icon (clears at 100%)."""
+        w = self._win_ref.get("window")
+        hwnd = int(self._win_ref.get("hwnd") or 0)
+        if not hwnd and w is not None:
+            hwnd = get_hwnd_from_pywebview_window(w, fallback_title="XT Downloader")
+            if hwnd:
+                self._win_ref["hwnd"] = hwnd
+        if not hwnd:
+            return False
+        if int(active_count or 0) > 0:
+            set_taskbar_progress(hwnd, max(1.0, float(overall_pct or 0.0)), TBPF_NORMAL)
+        else:
+            clear_taskbar_progress(hwnd)
+        return True
+
 
 def main() -> None:
     register_windows_app_identity()
@@ -443,10 +724,13 @@ def main() -> None:
             webbrowser.open(target)
 
     main_mod.DESKTOP_SHOW_CALLBACK = show_desktop_window
+    popup_mgr = DownloadPopupManager(show_desktop_window, quitting)
+    main_mod.DESKTOP_OPEN_POPUP_CALLBACK = popup_mgr.open_popup
 
     def quit_all() -> None:
         quitting.set()
         server.should_exit = True
+        popup_mgr.close_all()
         w = win_ref.get("window")
         if w is not None:
             try:
@@ -543,9 +827,19 @@ def main() -> None:
             window.events.closing += on_closing
 
             def on_shown():
-                threading.Thread(target=apply_windows_chrome_and_icon, args=(win_title,), daemon=True).start()
+                popup_mgr.mark_ready()
+                def _apply_main() -> None:
+                    apply_windows_chrome_and_icon(win_title)
+                    hwnd = get_hwnd_from_pywebview_window(window, fallback_title=win_title)
+                    if hwnd:
+                        win_ref["hwnd"] = hwnd
+                threading.Thread(target=_apply_main, daemon=True).start()
 
             window.events.shown += on_shown
+            threading.Thread(
+                target=lambda: (time.sleep(0.45), popup_mgr.mark_ready()),
+                daemon=True,
+            ).start()
             if not minimized:
                 threading.Thread(
                     target=lambda: (time.sleep(0.35), apply_windows_chrome_and_icon(win_title)),

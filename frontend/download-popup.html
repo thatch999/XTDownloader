@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>0% XT Downloader</title>
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=4.3" />
+  <link rel="stylesheet" href="/static/download-popup.css?v=1.0" />
+</head>
+<body>
+  <div class="pop-shell">
+    <!-- Frameless Draggable Title Bar (IDM-style: "24% filename.ext") -->
+    <header class="pop-titlebar">
+      <div class="pop-title-drag pywebview-drag-region">
+        <img class="pop-icon" src="/static/favicon.png?v=4.3" alt="XT" draggable="false" />
+        <span id="pop-title-text" class="pop-title-text">0% กำลังเตรียมดาวน์โหลด...</span>
+      </div>
+      <div class="pop-title-right">
+        <span id="pop-flow-arrow" class="pop-flow-arrow" title="กำลังรับข้อมูล">➔</span>
+        <button id="pop-min-btn" class="pop-cap-btn" type="button" title="ย่อหน้าต่างลง Taskbar">
+          <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 5h8" stroke="currentColor" stroke-width="1.3"/></svg>
+        </button>
+        <button id="pop-close-btn" class="pop-cap-btn close" type="button" title="ปิดหน้าต่างแยก (งานยังโหลดต่อในโปรแกรมหลัก)">
+          <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5L8.5 8.5M8.5 1.5L1.5 8.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Body -->
+    <main class="pop-body">
+      <!-- 3 IDM Tabs -->
+      <nav class="pop-tabs" role="tablist">
+        <button class="pop-tab active" type="button" role="tab" data-tab="status" aria-selected="true">Download status</button>
+        <button class="pop-tab" type="button" role="tab" data-tab="limiter" aria-selected="false">Speed Limiter</button>
+        <button class="pop-tab" type="button" role="tab" data-tab="completion" aria-selected="false">Options on completion</button>
+      </nav>
+
+      <!-- Tab Panel Box -->
+      <section class="pop-panel-box">
+        <!-- TAB 1: Download status -->
+        <div id="panel-status" class="pop-tab-panel">
+          <div id="pop-url" class="pop-url" title="คลิกเพื่อคัดลอก URL">กำลังโหลดข้อมูล...</div>
+          <div class="pop-info-grid">
+            <span class="pop-k">Status</span>
+            <span id="pop-status" class="pop-v pop-status-val">Connecting...</span>
+
+            <span class="pop-k">File size</span>
+            <span id="pop-filesize" class="pop-v">—</span>
+
+            <span class="pop-k">Downloaded</span>
+            <span id="pop-downloaded" class="pop-v">0 B ( 0.00 % )</span>
+
+            <span class="pop-k">Transfer rate</span>
+            <span id="pop-rate" class="pop-v">—</span>
+
+            <span class="pop-k">Time left</span>
+            <span id="pop-eta" class="pop-v">—</span>
+
+            <span class="pop-k">Resume capability</span>
+            <span id="pop-resume" class="pop-v pop-resume-yes">Yes</span>
+          </div>
+        </div>
+
+        <!-- TAB 2: Speed Limiter -->
+        <div id="panel-limiter" class="pop-tab-panel hidden">
+          <label class="pop-chk-row pop-limiter-toggle">
+            <input id="lim-enable-chk" type="checkbox" />
+            <span>เปิดใช้งานตัวจำกัดความเร็วสำหรับไฟล์นี้ (Use speed limiter)</span>
+          </label>
+
+          <div class="pop-lim-input-row">
+            <label for="lim-kbps-input" class="pop-k">ความเร็วสูงสุด:</label>
+            <input id="lim-kbps-input" class="pop-num-input" type="number" min="50" step="100" value="1024" />
+            <span class="pop-unit">KB/sec</span>
+            <button id="lim-apply-btn" class="pop-btn pop-btn-primary pop-btn-sm" type="button">บันทึก</button>
+          </div>
+
+          <div class="pop-presets">
+            <button class="pop-preset-chip" type="button" data-kbps="512">512 KB/s</button>
+            <button class="pop-preset-chip" type="button" data-kbps="1024">1 MB/s</button>
+            <button class="pop-preset-chip" type="button" data-kbps="2048">2 MB/s</button>
+            <button class="pop-preset-chip" type="button" data-kbps="5120">5 MB/s</button>
+            <button class="pop-preset-chip" type="button" data-kbps="10240">10 MB/s</button>
+            <button class="pop-preset-chip" type="button" data-kbps="0">ไม่จำกัด</button>
+          </div>
+
+          <div id="lim-feedback" class="pop-hint">ปรับความเร็วได้ทันทีแบบเรียลไทม์ (0 หรือปิดติ๊ก = ไม่จำกัดความเร็ว)</div>
+        </div>
+
+        <!-- TAB 3: Options on completion -->
+        <div id="panel-completion" class="pop-tab-panel hidden">
+          <div class="pop-comp-list">
+            <label class="pop-chk-row">
+              <input id="comp-autoclose" type="checkbox" checked />
+              <span>ปิดหน้าต่างนี้อัตโนมัติเมื่อโหลดครบ 100%</span>
+            </label>
+            <label class="pop-chk-row">
+              <input id="comp-openfolder" type="checkbox" />
+              <span>เปิดโฟลเดอร์เก็บไฟล์เมื่อดาวน์โหลดเสร็จ</span>
+            </label>
+            <label class="pop-chk-row">
+              <input id="comp-openfile" type="checkbox" />
+              <span>เปิดไฟล์อัตโนมัติทันทีเมื่อดาวน์โหลดเสร็จ</span>
+            </label>
+            <label class="pop-chk-row">
+              <input id="comp-toast" type="checkbox" />
+              <span>แสดงแจ้งเตือน Windows Toast เมื่อโหลดเสร็จ</span>
+            </label>
+          </div>
+          <div id="comp-save-dir" class="pop-hint">ปลายทาง: —</div>
+        </div>
+      </section>
+
+      <!-- Main Overall Progress Bar (IDM Green Bar) -->
+      <div class="pop-main-bar-wrap">
+        <div class="pop-main-track">
+          <div id="pop-main-fill" class="pop-main-fill running" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Action Buttons Row -->
+      <div class="pop-actions-row">
+        <button id="pop-details-btn" class="pop-btn pop-btn-secondary" type="button">&laquo; Hide details</button>
+        <div class="pop-actions-right">
+          <button id="pop-open-folder-btn" class="pop-btn pop-btn-ok hidden" type="button">📂 เปิดโฟลเดอร์</button>
+          <button id="pop-pause-btn" class="pop-btn pop-btn-secondary" type="button">Pause</button>
+          <button id="pop-cancel-btn" class="pop-btn pop-btn-danger" type="button">Cancel</button>
+        </div>
+      </div>
+
+      <!-- Expandable Multi-Connection Details Section -->
+      <section id="pop-details-section" class="pop-details-section">
+        <div id="pop-seg-caption" class="pop-seg-caption">
+          Start positions and download progress by connections
+        </div>
+        <div id="pop-seg-track" class="pop-seg-track"></div>
+        <div class="pop-conn-table-wrap">
+          <table class="pop-conn-table">
+            <thead>
+              <tr>
+                <th class="col-n">N.</th>
+                <th class="col-dl">Downloaded</th>
+                <th class="col-info">Info</th>
+              </tr>
+            </thead>
+            <tbody id="pop-conn-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/download-popup.js?v=1.0"></script>
+</body>
+</html>

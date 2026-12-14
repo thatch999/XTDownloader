@@ -16,6 +16,11 @@ from backend.downloader import format_bytes, format_duration
 from backend.idm_downloader import DEFAULT_UA, get_download_dir, unique_target_path
 from backend.live_log import emit_log
 from backend.paths import DATA_DIR
+from backend.speed_limiter import (
+    SpeedLimiterRegistry,
+    execute_completion_actions,
+    normalize_completion_options,
+)
 
 STATE_FILE = DATA_DIR / "saved_projects" / "filedm_state.json"
 MIN_CHUNK_PER_THREAD = 128 * 1024  # 128 KB minimum per thread so tiny files don't waste 36 sockets
@@ -264,12 +269,53 @@ class UniversalFileDownloadManager:
         self._tasks: Dict[str, Dict[str, Any]] = {}
         self._controls: Dict[str, Dict[str, threading.Event]] = {}
         self._pending: Dict[str, Dict[str, Any]] = {}
+        self._limiters = SpeedLimiterRegistry()
+        self.on_task_started = None  # Optional callback(source: str, task_id: str, title: str)
         self._settings: Dict[str, Any] = {
             "intercept_enabled": True,
             "default_threads": MAX_THREADS,
             "save_dir": str(get_download_dir()),
         }
         self._load_state()
+
+    def _notify_task_started(self, task_id: str) -> None:
+        cb = self.on_task_started
+        if not callable(cb):
+            return
+        task = self.get_task(task_id)
+        if not task:
+            return
+        title = task.get("filename") or task_id
+        try:
+            threading.Thread(target=cb, args=("filedm", task_id, title), daemon=True).start()
+        except Exception:
+            pass
+
+    def set_task_options(
+        self,
+        task_id: str,
+        speed_limit_enabled: Optional[bool] = None,
+        speed_limit_kbps: Optional[float] = None,
+        completion_options: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if not task:
+                return None
+            if speed_limit_enabled is not None:
+                task["speed_limit_enabled"] = bool(speed_limit_enabled)
+            if speed_limit_kbps is not None:
+                task["speed_limit_kbps"] = max(0.0, float(speed_limit_kbps or 0.0))
+            if completion_options is not None:
+                cur = normalize_completion_options(task.get("completion_options"))
+                cur.update(normalize_completion_options({**cur, **completion_options}))
+                task["completion_options"] = cur
+            lim_en = bool(task.get("speed_limit_enabled", False))
+            lim_kb = float(task.get("speed_limit_kbps") or 0.0)
+            snap = {k: v for k, v in task.items() if k != "cookie_header"}
+        self._limiters.set_limit(task_id, lim_en, lim_kb)
+        self._save_state()
+        return snap
 
     # ------------------------------------------------------------------
     # State Persistence (Pause/Resume survives app restarts!)
@@ -491,8 +537,12 @@ class UniversalFileDownloadManager:
             "downloaded_str": "0 B",
             "progress": 0.0,
             "speed": "",
+            "speed_bps": 0.0,
             "eta": "",
             "resume_capable": bool(resume_capable),
+            "speed_limit_enabled": False,
+            "speed_limit_kbps": 0.0,
+            "completion_options": normalize_completion_options(None),
             "requested_threads": req_threads,
             "connections": req_threads,
             "segments": _make_segments(total_bytes, req_threads) if total_bytes > 0 else [],
@@ -519,8 +569,16 @@ class UniversalFileDownloadManager:
         cancel_ev = threading.Event()
         with self._lock:
             self._controls[task_id] = {"pause": pause_ev, "cancel": cancel_ev}
+            task = self._tasks.get(task_id)
+            if task:
+                self._limiters.set_limit(
+                    task_id,
+                    bool(task.get("speed_limit_enabled", False)),
+                    float(task.get("speed_limit_kbps") or 0.0),
+                )
         t = threading.Thread(target=self._run_task, args=(task_id, pause_ev, cancel_ev), daemon=True)
         t.start()
+        self._notify_task_started(task_id)
 
     def pause_task(self, task_id: str) -> bool:
         with self._lock:
@@ -750,7 +808,8 @@ class UniversalFileDownloadManager:
                     part_path.unlink(missing_ok=True)
                 except OSError:
                     pass
-                self._update(task_id, status="cancelled", speed="", eta="", message="ยกเลิกโดยผู้ใช้")
+                self._update(task_id, status="cancelled", speed="", speed_bps=0.0, eta="", message="ยกเลิกโดยผู้ใช้")
+                self._limiters.remove(task_id)
                 self._save_state()
                 return
 
@@ -759,6 +818,7 @@ class UniversalFileDownloadManager:
                     task_id,
                     status="paused",
                     speed="",
+                    speed_bps=0.0,
                     eta="",
                     segments=[dict(s) for s in segments],
                     message="หยุดชั่วคราว (กด 'โหลดต่อ' เพื่อดาวน์โหลดต่อได้ทันที)",
@@ -779,6 +839,7 @@ class UniversalFileDownloadManager:
                 status="completed",
                 progress=100.0,
                 speed="",
+                speed_bps=0.0,
                 eta="00:00",
                 downloaded_bytes=final_size,
                 downloaded_str=format_bytes(final_size) or "0 B",
@@ -789,14 +850,18 @@ class UniversalFileDownloadManager:
                 segments=[dict(s) for s in segments],
                 message=f"ดาวน์โหลดเสร็จสมบูรณ์ → {final_path.name}",
             )
+            self._limiters.remove(task_id)
             self._save_state()
             emit_log("FILE-DM", f"ดาวน์โหลดเสร็จสมบูรณ์ ({eff_threads} เธรด): {final_path}", level="ok")
+            with self._lock:
+                comp_opts = dict(self._tasks.get(task_id, {}).get("completion_options") or {})
+            execute_completion_actions(str(final_path), final_path.name, comp_opts)
 
         except Exception as exc:
             if cancel_ev.is_set():
                 return
             err_msg = str(exc) or "เกิดข้อผิดพลาดระหว่างดาวน์โหลด"
-            self._update(task_id, status="error", speed="", eta="", error=err_msg, message=f"ผิดพลาด: {err_msg}")
+            self._update(task_id, status="error", speed="", speed_bps=0.0, eta="", error=err_msg, message=f"ผิดพลาด: {err_msg}")
             self._save_state()
             emit_log("FILE-DM", f"ดาวน์โหลดไม่สำเร็จ [{filename[:40]}]: {err_msg}", level="err")
 
@@ -821,6 +886,7 @@ class UniversalFileDownloadManager:
         last_ui = [0.0]
         last_persist = [time.time()]
         fatal_errors: List[str] = []
+        limiter = self._limiters.get(task_id)
 
         fh = open(part_path, "r+b")
 
@@ -840,10 +906,11 @@ class UniversalFileDownloadManager:
             self._update(
                 task_id,
                 status="downloading",
-                progress=round(pct, 1),
+                progress=round(pct, 2),
                 downloaded_bytes=dl,
                 downloaded_str=format_bytes(dl) or "0 B",
                 speed=f"{format_bytes(spd)}/s" if spd > 0 else "",
+                speed_bps=round(spd, 1),
                 eta=format_duration(eta) if eta > 0 else "",
                 segments=seg_snap,
                 message=f"กำลังดาวน์โหลด ({len(segments)} เธรด)...",
@@ -898,6 +965,7 @@ class UniversalFileDownloadManager:
                                 fh.seek(write_at)
                                 fh.write(chunk)
                             n = len(chunk)
+                            limiter.consume(n, cancel_ev=cancel_ev, pause_ev=pause_ev)
                             with prog_lock:
                                 seg["pos"] += n
                                 seg["downloaded"] = seg["pos"] - seg["start"]
@@ -959,6 +1027,7 @@ class UniversalFileDownloadManager:
         start_time = time.time()
         last_ui = 0.0
         dl = 0
+        limiter = self._limiters.get(task_id)
 
         with sess.get(url, headers=hdrs, stream=True, timeout=30) as r:
             r.raise_for_status()
@@ -975,7 +1044,9 @@ class UniversalFileDownloadManager:
                     if not chunk:
                         continue
                     fh.write(chunk)
-                    dl += len(chunk)
+                    n = len(chunk)
+                    dl += n
+                    limiter.consume(n, cancel_ev=cancel_ev, pause_ev=pause_ev)
                     now = time.time()
                     if now - last_ui >= 0.25:
                         last_ui = now
@@ -989,10 +1060,11 @@ class UniversalFileDownloadManager:
                         self._update(
                             task_id,
                             status="downloading",
-                            progress=round(pct, 1),
+                            progress=round(pct, 2),
                             downloaded_bytes=dl,
                             downloaded_str=format_bytes(dl) or "0 B",
                             speed=f"{format_bytes(spd)}/s" if spd > 0 else "",
+                            speed_bps=round(spd, 1),
                             eta=format_duration(eta) if eta > 0 else "",
                             segments=[dict(seg)],
                             message="กำลังดาวน์โหลด (Single Stream)...",
