@@ -1492,7 +1492,9 @@ class IdmDownloadManager:
 
         segs_dir = work_dir / "hls_segs"
         segs_dir.mkdir(parents=True, exist_ok=True)
-        num_lanes = max(1, min(int(threads or 8), 36, len(seg_urls)))
+        # HLS playlists fire 1,000+ rapid requests to the same CDN edge: cap Pass 1 at 12 keep-alive
+        # connections (like IDM's HLS engine) so CDNs like TikTokCDN never throttle/drop 50% of segments!
+        num_lanes = max(1, min(int(threads or 8), 12, len(seg_urls)))
         segments = make_initial_segments(num_lanes)
         total_frags = len(seg_urls)
         done_frags = [0]
@@ -1506,12 +1508,13 @@ class IdmDownloadManager:
             status="downloading",
             connections=num_lanes,
             segments=[dict(s) for s in segments],
-            message=f"กำลังดาวน์โหลดสตรีม HLS ({total_frags} ชิ้น • {num_lanes} เธรด)...",
+            message=f"กำลังดาวน์โหลดสตรีม HLS ({total_frags} ชิ้น • {num_lanes} เธรดเสถียร)...",
         )
 
-        failed_segs = [0]
+        dead_404_segs = [0]
+        retryable_failed: List[tuple[int, str]] = []
 
-        def fetch_seg(idx: int, seg_url: str) -> Optional[Path]:
+        def fetch_seg(idx: int, seg_url: str, max_attempts: int = 4) -> Optional[Path]:
             out_p = segs_dir / f"seg_{idx:06d}.bin"
             if out_p.exists() and out_p.stat().st_size > 0:
                 sz = out_p.stat().st_size
@@ -1520,19 +1523,21 @@ class IdmDownloadManager:
                     total_dl[0] += sz
                 return out_p
 
-            for attempt in range(6):
+            for attempt in range(max_attempts):
                 if cancel_ev.is_set():
                     raise RuntimeError("Cancelled")
                 if pause_ev.is_set():
                     raise RuntimeError("Paused")
                 try:
-                    resp = sess.get(seg_url, timeout=30, verify=False)
+                    resp = sess.get(seg_url, timeout=25, verify=False)
                     if resp.status_code in (404, 410):
                         # Dead/decoy segment URL — skip immediately without wasting retry time
                         with dl_lock:
-                            failed_segs[0] += 1
+                            dead_404_segs[0] += 1
                             done_frags[0] += 1
                         return None
+                    if resp.status_code in (429, 500, 502, 503, 504):
+                        raise RuntimeError(f"HTTP {resp.status_code}")
                     resp.raise_for_status()
                     raw = resp.content
                     if not raw:
@@ -1592,12 +1597,11 @@ class IdmDownloadManager:
                 except Exception:
                     if cancel_ev.is_set() or pause_ev.is_set():
                         raise
-                    if attempt == 5:
+                    if attempt == max_attempts - 1:
                         with dl_lock:
-                            failed_segs[0] += 1
-                            done_frags[0] += 1
+                            retryable_failed.append((idx, seg_url))
                         return None
-                    time.sleep(min(3.0, 0.5 * (attempt + 1)))
+                    time.sleep(min(2.5, 0.5 * (attempt + 1)))
             return None
 
         init_bytes = b""
@@ -1606,10 +1610,38 @@ class IdmDownloadManager:
             ri.raise_for_status()
             init_bytes = ri.content
 
+        seg_map: Dict[int, Path] = {}
         try:
+            # Pass 1: Fast parallel download (up to 12 keep-alive connections)
             with concurrent.futures.ThreadPoolExecutor(max_workers=num_lanes) as pool:
-                futs = [pool.submit(fetch_seg, i, u) for i, u in enumerate(seg_urls)]
-                seg_paths = [p for p in (f.result() for f in futs) if p is not None and p.exists()]
+                futs = {pool.submit(fetch_seg, i, u, 3): i for i, u in enumerate(seg_urls)}
+                for fut in concurrent.futures.as_completed(futs):
+                    idx_i = futs[fut]
+                    res_p = fut.result()
+                    if res_p is not None and res_p.exists():
+                        seg_map[idx_i] = res_p
+
+            # Pass 2: Adaptive Throttle Recovery — gently retry any rate-limited segments with 4 threads!
+            if retryable_failed and not cancel_ev.is_set() and not pause_ev.is_set():
+                to_retry = list(retryable_failed)
+                retryable_failed.clear()
+                emit_log(
+                    "XT-EXT",
+                    f"เซิร์ฟเวอร์จำกัดความเร็วชั่วคราว — กำลังซ่อมชิ้นส่วนที่พลาด {len(to_retry)} ชิ้นแบบถนอมสาย (4 เธรด)...",
+                    level="warn",
+                )
+                self._update(
+                    task_id,
+                    message=f"กำลังเก็บตกชิ้นส่วนที่ถูกจำกัดความเร็ว ({len(to_retry)} ชิ้น • 4 เธรด)...",
+                )
+                time.sleep(1.5)
+                with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool2:
+                    futs2 = {pool2.submit(fetch_seg, i, u, 4): i for i, u in to_retry}
+                    for fut in concurrent.futures.as_completed(futs2):
+                        idx_i = futs2[fut]
+                        res_p = fut.result()
+                        if res_p is not None and res_p.exists():
+                            seg_map[idx_i] = res_p
         finally:
             sess.close()
 
@@ -1618,14 +1650,17 @@ class IdmDownloadManager:
         if pause_ev.is_set():
             raise RuntimeError("Paused")
 
+        seg_paths = [seg_map[i] for i in sorted(seg_map.keys())]
+        total_missed = dead_404_segs[0] + len(retryable_failed)
+
         # Like IDM: never abort a completed HLS download just because a CDN has >5% dead 404/decoy entries!
         # Only fail if no valid segments exist or fewer than 50% of segments succeeded.
         if not seg_paths or (total_frags >= 10 and len(seg_paths) < int(total_frags * 0.50)):
-            raise RuntimeError(f"โหลดชิ้นส่วนสตรีมไม่ครบ (ได้ {len(seg_paths)}/{total_frags} ชิ้น, พลาด {failed_segs[0]} ชิ้น)")
-        if failed_segs[0] > 0:
+            raise RuntimeError(f"โหลดชิ้นส่วนสตรีมไม่ครบ (ได้ {len(seg_paths)}/{total_frags} ชิ้น, พลาด {total_missed} ชิ้น)")
+        if total_missed > 0:
             emit_log(
                 "XT-EXT",
-                f"ข้ามชิ้นส่วนที่เซิร์ฟเวอร์ตอบ 404/ไม่ตอบสนอง {failed_segs[0]}/{total_frags} ชิ้น และรวมไฟล์ต่อให้อัตโนมัติ ({len(seg_paths)} ชิ้นสมบูรณ์)",
+                f"ข้ามชิ้นส่วนที่เซิร์ฟเวอร์ตอบ 404/ไม่ตอบสนอง {total_missed}/{total_frags} ชิ้น และรวมไฟล์ต่อให้อัตโนมัติ ({len(seg_paths)} ชิ้นสมบูรณ์)",
                 level="warn",
             )
 
