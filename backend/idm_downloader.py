@@ -813,34 +813,41 @@ class IdmDownloadManager:
                 self._download_direct_multithread(
                     task_id, cancel_ev, pause_ev, work_dir, url, title, mode, headers, threads
                 )
-            else:
+            elif kind == "hls":
+                # Use our Native Multi-Thread HLS Engine FIRST (like IDM / N_m3u8DL-RE):
+                # Strips fake PNG/JPG/WEBP headers per segment, decrypts AES-128, supports true resume,
+                # and never crashes at 100% due to yt-dlp's FixupM3u8PP!
                 try:
-                    self._download_ytdlp(
-                        task_id, cancel_ev, pause_ev, work_dir, url, title, mode, quality, headers, cookie_file, threads
+                    self._download_hls_native_idm(
+                        task_id, cancel_ev, pause_ev, work_dir, url, title, mode, headers, threads
                     )
-                except Exception as ydl_err:
-                    if cancel_ev.is_set() or pause_ev.is_set() or kind != "hls":
+                except Exception as nat_err:
+                    if cancel_ev.is_set() or pause_ev.is_set():
                         raise
                     emit_log(
                         "XT-EXT",
-                        f"yt-dlp อ่านสตรีม HLS ไม่ผ่าน กำลังใช้ตัวโหลด HLS อัตโนมัติ ({str(ydl_err)[:80]})",
+                        f"Native HLS ไม่รองรับสตรีมนี้ กำลังสลับไปใช้ yt-dlp ({str(nat_err)[:80]})",
                         level="warn",
                     )
                     try:
-                        self._download_hls_native_idm(
-                            task_id, cancel_ev, pause_ev, work_dir, url, title, mode, headers, threads
+                        self._download_ytdlp(
+                            task_id, cancel_ev, pause_ev, work_dir, url, title, mode, quality, headers, cookie_file, threads
                         )
-                    except Exception as nat_err:
+                    except Exception as ydl_err:
                         if cancel_ev.is_set() or pause_ev.is_set():
                             raise
                         emit_log(
                             "XT-EXT",
-                            f"กำลังสลับไปใช้ FFmpeg HLS Fallback ({str(nat_err)[:80]})",
+                            f"กำลังสลับไปใช้ FFmpeg HLS Fallback ({str(ydl_err)[:80]})",
                             level="warn",
                         )
                         self._download_hls_ffmpeg(
                             task_id, cancel_ev, work_dir, url, title, mode, headers
                         )
+            else:
+                self._download_ytdlp(
+                    task_id, cancel_ev, pause_ev, work_dir, url, title, mode, quality, headers, cookie_file, threads
+                )
         except (Exception, yt_dlp.utils.DownloadCancelled) as exc:
             if pause_ev.is_set() and not cancel_ev.is_set():
                 keep_work_dir = True
@@ -1266,6 +1273,9 @@ class IdmDownloadManager:
         # Injecting raw browser Cookie/Origin into YouTube breaks yt-dlp's Innertube extractor (KeyError: INNERTUBE_CONTEXT).
         if not is_youtube and not is_page:
             ydl_opts["http_headers"] = headers
+            # Prevent yt-dlp's built-in FixupM3u8PP from crashing at 100% on disguised PNG/JPG/WEBP TS streams;
+            # our sanitize_and_remux_to_mp4() handles header stripping & lossless remux cleanly!
+            ydl_opts["fixup"] = "never"
         elif not is_youtube:
             # Other social sites (FB/IG/X/TikTok): pass User-Agent + Netscape cookiefile cleanly
             clean_hdr = {"User-Agent": headers.get("User-Agent") or DEFAULT_UA}
@@ -1521,11 +1531,19 @@ class IdmDownloadManager:
                         raise RuntimeError("Empty segment")
                     if aes_key_bytes:
                         raw = _decrypt_aes128(raw, idx)
-                    # Strip disguised fake PNG/JPG/WEBP/GIF header before MPEG-TS sync byte 0x47
+                    # Strip disguised fake PNG/JPG/WEBP/GIF header of ANY size (up to 64 KB)
+                    # using 3-packet MPEG-TS sync detection (0x47 every 188 bytes — same as N_m3u8DL-RE / IDM)
                     if not init_uri and raw and raw[0] != 0x47:
-                        pos = raw.find(b"\x47")
-                        if 0 < pos < 4096 and pos + 188 < len(raw) and raw[pos + 188] == 0x47:
-                            raw = raw[pos:]
+                        search_from = 0
+                        max_scan = min(len(raw) - 377, 65536)
+                        while search_from < max_scan:
+                            pos = raw.find(b"\x47", search_from, max_scan)
+                            if pos == -1:
+                                break
+                            if raw[pos + 188] == 0x47 and raw[pos + 376] == 0x47:
+                                raw = raw[pos:]
+                                break
+                            search_from = pos + 1
                     out_p.write_bytes(raw)
                     n = len(raw)
                     lane = idx % num_lanes
