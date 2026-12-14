@@ -32,6 +32,7 @@ from backend.paths import DATA_DIR
 from backend.project_store import load_settings
 
 MEDIA_QUEUE_STATE_FILE = DATA_DIR / "saved_projects" / "media_queue_state.json"
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 DEFAULT_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -433,7 +434,7 @@ def sanitize_and_remux_to_mp4(src_path: Path, work_dir: Path) -> Path:
         str(remux_mp4),
     ]
     with open(err_log, "wb") as lf:
-        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=lf)
+        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=lf, creationflags=NO_WINDOW)
 
     if res.returncode == 0 and remux_mp4.exists() and remux_mp4.stat().st_size > 10240:
         emit_log("XT-EXT", "แปลงโครงสร้างเป็นไฟล์ MP4 มาตรฐาน (+faststart) เสร็จสมบูรณ์", level="ok")
@@ -458,7 +459,7 @@ def sanitize_and_remux_to_mp4(src_path: Path, work_dir: Path) -> Path:
         str(remux_mp4),
     ]
     with open(err_log, "wb") as lf:
-        res2 = subprocess.run(cmd_no_bsf, stdout=subprocess.DEVNULL, stderr=lf)
+        res2 = subprocess.run(cmd_no_bsf, stdout=subprocess.DEVNULL, stderr=lf, creationflags=NO_WINDOW)
     if res2.returncode == 0 and remux_mp4.exists() and remux_mp4.stat().st_size > 10240:
         return remux_mp4
 
@@ -1419,9 +1420,50 @@ class IdmDownloadManager:
             text = r2.text or ""
             base_url = r2.url or best_uri
 
-        # If AES-128 encrypted, delegate to FFmpeg fallback
-        if "#EXT-X-KEY" in text and "METHOD=NONE" not in text:
-            raise RuntimeError("สตรีมมีการเข้ารหัส EXT-X-KEY (ใช้ FFmpeg ถอดรหัส)")
+        # Parse optional AES-128 encryption (#EXT-X-KEY:METHOD=AES-128,URI="...",IV=0x...)
+        aes_key_bytes: Optional[bytes] = None
+        aes_iv_fixed: Optional[bytes] = None
+        media_seq = 0
+        m_seq = re.search(r"#EXT-X-MEDIA-SEQUENCE:\s*(\d+)", text)
+        if m_seq:
+            media_seq = int(m_seq.group(1))
+        m_key = re.search(r"#EXT-X-KEY:([^\n]+)", text)
+        if m_key and "METHOD=NONE" not in m_key.group(1):
+            key_line = m_key.group(1)
+            if "METHOD=AES-128" in key_line:
+                m_uri = re.search(r'URI="([^"]+)"', key_line)
+                if not m_uri:
+                    raise RuntimeError("ไม่พบ URI ของคีย์ AES-128")
+                key_url = urljoin(base_url, m_uri.group(1))
+                rk = sess.get(key_url, timeout=15, verify=False)
+                rk.raise_for_status()
+                aes_key_bytes = rk.content
+                if len(aes_key_bytes) != 16:
+                    raise RuntimeError(f"ขนาดคีย์ AES-128 ไม่ถูกต้อง ({len(aes_key_bytes)} bytes)")
+                m_iv = re.search(r"IV=0[xX]([0-9a-fA-F]+)", key_line)
+                if m_iv:
+                    aes_iv_fixed = bytes.fromhex(m_iv.group(1).zfill(32)[-32:])
+            else:
+                raise RuntimeError("สตรีมมีการเข้ารหัสแบบพิเศษ (สลับใช้ FFmpeg)")
+
+        def _decrypt_aes128(data: bytes, seg_idx: int) -> bytes:
+            if not aes_key_bytes:
+                return data
+            from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+            iv = aes_iv_fixed if aes_iv_fixed else (media_seq + seg_idx).to_bytes(16, "big")
+            # Trim trailing non-16-byte padding if any before CBC decrypt
+            pad_rem = len(data) % 16
+            if pad_rem:
+                data = data[:-pad_rem]
+            if not data:
+                return data
+            dec = Cipher(algorithms.AES(aes_key_bytes), modes.CBC(iv)).decryptor()
+            plain = dec.update(data) + dec.finalize()
+            # Remove PKCS#7 padding if valid
+            if plain and 1 <= plain[-1] <= 16 and plain.endswith(bytes([plain[-1]]) * plain[-1]):
+                plain = plain[:-plain[-1]]
+            return plain
 
         init_uri = ""
         m_map = re.search(r'#EXT-X-MAP:[^\n]*URI="([^"]+)"', text)
@@ -1477,8 +1519,10 @@ class IdmDownloadManager:
                     raw = resp.content
                     if not raw:
                         raise RuntimeError("Empty segment")
+                    if aes_key_bytes:
+                        raw = _decrypt_aes128(raw, idx)
                     # Strip disguised fake PNG/JPG/WEBP/GIF header before MPEG-TS sync byte 0x47
-                    if not init_uri and raw[0] != 0x47:
+                    if not init_uri and raw and raw[0] != 0x47:
                         pos = raw.find(b"\x47")
                         if 0 < pos < 4096 and pos + 188 < len(raw) and raw[pos + 188] == 0x47:
                             raw = raw[pos:]
@@ -1546,17 +1590,35 @@ class IdmDownloadManager:
                     shutil.copyfileobj(sf, out_f, length=1024 * 1024)
 
         target_ext = "mp3" if mode == "mp3" else "mp4"
+        ensure_ffmpeg()
         ff = shutil.which("ffmpeg")
         if mode == "mp3" and ff:
             out_media = work_dir / "final.mp3"
-            subprocess.run([ff, "-y", "-i", str(joined_path), "-vn", "-acodec", "libmp3lame", "-b:a", "320k", str(out_media)], capture_output=True, check=True)
+            subprocess.run(
+                [ff, "-y", "-i", str(joined_path), "-vn", "-acodec", "libmp3lame", "-b:a", "320k", str(out_media)],
+                capture_output=True,
+                check=True,
+                creationflags=NO_WINDOW,
+            )
         elif ff:
-            out_media = work_dir / "final.mp4"
-            res = subprocess.run([ff, "-y", "-i", str(joined_path), "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", str(out_media)], capture_output=True)
-            if res.returncode != 0 or not out_media.exists():
-                res2 = subprocess.run([ff, "-y", "-i", str(joined_path), "-c", "copy", "-movflags", "+faststart", str(out_media)], capture_output=True)
-                if res2.returncode != 0 or not out_media.exists():
-                    out_media = joined_path
+            out_media = sanitize_and_remux_to_mp4(joined_path, work_dir)
+            if out_media == joined_path and joined_path.suffix.lower() != ".mp4":
+                remux_p = work_dir / "final.mp4"
+                res = subprocess.run(
+                    [ff, "-y", "-i", str(joined_path), "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", str(remux_p)],
+                    capture_output=True,
+                    creationflags=NO_WINDOW,
+                )
+                if res.returncode == 0 and remux_p.exists() and remux_p.stat().st_size > 1024:
+                    out_media = remux_p
+                else:
+                    res2 = subprocess.run(
+                        [ff, "-y", "-i", str(joined_path), "-c", "copy", "-movflags", "+faststart", str(remux_p)],
+                        capture_output=True,
+                        creationflags=NO_WINDOW,
+                    )
+                    if res2.returncode == 0 and remux_p.exists() and remux_p.stat().st_size > 1024:
+                        out_media = remux_p
         else:
             out_media = joined_path
 
@@ -1636,7 +1698,15 @@ class IdmDownloadManager:
         cmd += ["-progress", "pipe:1", "-nostats", str(temp_out)]
 
         with open(err_log, "wb") as lf:
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=lf, text=True, encoding="utf-8", errors="ignore")
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=lf,
+                text=True,
+                encoding="utf-8",
+                errors="ignore",
+                creationflags=NO_WINDOW,
+            )
             t_start = time.time()
             try:
                 assert proc.stdout is not None

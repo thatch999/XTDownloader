@@ -10,5 +10,6 @@ faster-whisper>=1.1.0
 deep-translator>=1.11.4
 edge-tts>=7.0.0
 libtorrent>=2.0
+cryptography>=42.0
 # Note: Install PyTorch CUDA separately for NVIDIA GPU acceleration:
 # pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
