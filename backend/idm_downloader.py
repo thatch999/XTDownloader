@@ -1618,12 +1618,14 @@ class IdmDownloadManager:
         if pause_ev.is_set():
             raise RuntimeError("Paused")
 
-        if not seg_paths or (failed_segs[0] > max(3, int(total_frags * 0.05))):
-            raise RuntimeError(f"โหลดชิ้นส่วนสตรีมไม่ครบ (พลาด {failed_segs[0]}/{total_frags} ชิ้น)")
+        # Like IDM: never abort a completed HLS download just because a CDN has >5% dead 404/decoy entries!
+        # Only fail if no valid segments exist or fewer than 50% of segments succeeded.
+        if not seg_paths or (total_frags >= 10 and len(seg_paths) < int(total_frags * 0.50)):
+            raise RuntimeError(f"โหลดชิ้นส่วนสตรีมไม่ครบ (ได้ {len(seg_paths)}/{total_frags} ชิ้น, พลาด {failed_segs[0]} ชิ้น)")
         if failed_segs[0] > 0:
             emit_log(
                 "XT-EXT",
-                f"ข้ามชิ้นส่วนที่เซิร์ฟเวอร์ไม่ตอบสนอง {failed_segs[0]}/{total_frags} ชิ้น และรวมไฟล์ต่อให้อัตโนมัติ",
+                f"ข้ามชิ้นส่วนที่เซิร์ฟเวอร์ตอบ 404/ไม่ตอบสนอง {failed_segs[0]}/{total_frags} ชิ้น และรวมไฟล์ต่อให้อัตโนมัติ ({len(seg_paths)} ชิ้นสมบูรณ์)",
                 level="warn",
             )
 
