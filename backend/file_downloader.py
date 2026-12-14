@@ -33,6 +33,9 @@ CATEGORY_EXTS: Dict[str, set] = {
         ".exe", ".msi", ".iso", ".img", ".apk", ".dmg", ".pkg", ".deb", ".rpm",
         ".bat", ".cmd", ".ps1", ".msix", ".appx", ".bin",
     },
+    "ai_models": {
+        ".safetensors", ".ckpt", ".gguf", ".onnx", ".pt", ".pth", ".lora", ".sft",
+    },
     "media": {
         ".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv", ".wmv", ".m4v",
         ".mp3", ".wav", ".flac", ".m4a", ".ogg", ".aac", ".opus",

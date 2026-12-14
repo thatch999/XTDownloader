@@ -36,6 +36,7 @@
     documents: { icon: "📄", label: "เอกสาร" },
     compressed: { icon: "📦", label: "ไฟล์บีบอัด" },
     programs: { icon: "💿", label: "โปรแกรม" },
+    ai_models: { icon: "🤖", label: "โมเดล AI" },
     media: { icon: "🎬", label: "วิดีโอ / เสียง" },
     other: { icon: "📁", label: "ไฟล์ทั่วไป" },
   };

@@ -262,7 +262,7 @@
               <input
                 id="filedm-url-input"
                 type="url"
-                placeholder="วางลิงก์ดาวน์โหลดไฟล์ใดก็ได้ (https://.../file.pdf, .zip, .exe, .iso)..."
+                placeholder="วางลิงก์ดาวน์โหลดไฟล์ใดก็ได้ (https://.../file.pdf, .zip, .exe, .iso, .safetensors)..."
                 autocomplete="off"
                 spellcheck="false"
               />
@@ -309,6 +309,7 @@
             <button class="filedm-cat-btn" type="button" data-cat="documents">📄 เอกสาร</button>
             <button class="filedm-cat-btn" type="button" data-cat="compressed">📦 ไฟล์บีบอัด</button>
             <button class="filedm-cat-btn" type="button" data-cat="programs">💿 โปรแกรม</button>
+            <button class="filedm-cat-btn" type="button" data-cat="ai_models">🤖 โมเดล AI (.safetensors)</button>
             <button class="filedm-cat-btn" type="button" data-cat="media">🎬 วิดีโอ/เสียง</button>
             <button class="filedm-cat-btn" type="button" data-cat="other">📁 อื่นๆ</button>
           </div>
@@ -1643,7 +1644,7 @@
   </div>
 
   <script src="/static/app.js?v=5.9"></script>
-  <script src="/static/filedm.js?v=1.1"></script>
+  <script src="/static/filedm.js?v=1.2"></script>
   <script src="/static/torrent.js?v=1.1"></script>
   <script src="/static/editor.js?v=4.2"></script>
   <script src="/static/dubber.js?v=4.2"></script>
